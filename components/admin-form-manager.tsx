@@ -177,39 +177,69 @@ export function AdminFormManager({
             )}
           </div>
         ) : (
-          <div className="forms-table-wrap">
-            <table className="forms-table">
-              <thead><tr><th>{t("name")}</th><th>{t("status")}</th><th>{t("access")}</th><th>{t("responses")}</th><th>{t("updated")}</th><th style={{ textAlign: "end" }}>{t("actions")}</th></tr></thead>
-              <tbody>
-                {filtered.map((f) => (
-                  <tr key={f.id}>
-                    <td>
-                      <div className="forms-table-title">
-                        <Link href={`/admin/forms/${f.id}`}>{f.title}</Link>
-                        {f.description ? <small>{f.description}</small> : <small>/{f.publicSlug}</small>}
-                      </div>
-                    </td>
-                    <td><span className={`forms-status ${statusClass(f.status)}`}>{statusLabel(f.status)}</span></td>
-                    <td><span className="forms-access">{statusLabel(f.accessMode)}</span></td>
-                    <td><strong>{f._count?.submissions ?? 0}</strong></td>
-                    <td>{new Date(f.updatedAt).toLocaleString()}</td>
-                    <td>
-                      <div className="forms-row-actions">
-                        {canUpdate && <Link className="button button-secondary" href={`/admin/forms/${f.id}`}>{t("edit")}</Link>}
-                        <Link className="button button-secondary" href={`/admin/forms/${f.id}/responses`}>{t("responses")}</Link>
-                        <Link className="button button-secondary" href={`/forms/${f.publicSlug}`} target="_blank">{t("preview")}</Link>
-                        {canCreate && <button className="button button-secondary" type="button" onClick={() => void duplicate(f.id)} disabled={busy===`dup:${f.id}`}>{t("duplicate")}</button>}
-                        {canUpdate && f.status !== "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("publish")}</button>}
-                        {canUpdate && f.status === "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "CLOSED")} disabled={busy===`status:${f.id}`}>{t("close")}</button>}
-                        {canUpdate && f.status === "CLOSED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("reopen")}</button>}
-                        {canDelete && <button className="button button-secondary" type="button" onClick={() => void remove(f.id)} disabled={busy===`del:${f.id}`}>{t("delete")}</button>}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="forms-table-wrap forms-list-desktop">
+              <table className="forms-table">
+                <thead><tr><th>{t("name")}</th><th>{t("status")}</th><th>{t("access")}</th><th>{t("responses")}</th><th>{t("updated")}</th><th style={{ textAlign: "end" }}>{t("actions")}</th></tr></thead>
+                <tbody>
+                  {filtered.map((f) => (
+                    <tr key={f.id}>
+                      <td>
+                        <div className="forms-table-title">
+                          <Link href={`/admin/forms/${f.id}`}>{f.title}</Link>
+                          {f.description ? <small>{f.description}</small> : <small>/{f.publicSlug}</small>}
+                        </div>
+                      </td>
+                      <td><span className={`forms-status ${statusClass(f.status)}`}>{statusLabel(f.status)}</span></td>
+                      <td><span className="forms-access">{statusLabel(f.accessMode)}</span></td>
+                      <td><strong>{f._count?.submissions ?? 0}</strong></td>
+                      <td>{new Date(f.updatedAt).toLocaleString()}</td>
+                      <td>
+                        <div className="forms-row-actions">
+                          {canUpdate && <Link className="button button-secondary" href={`/admin/forms/${f.id}`}>{t("edit")}</Link>}
+                          <Link className="button button-secondary" href={`/admin/forms/${f.id}/responses`}>{t("responses")}</Link>
+                          <Link className="button button-secondary" href={`/forms/${f.publicSlug}`} target="_blank">{t("preview")}</Link>
+                          {canCreate && <button className="button button-secondary" type="button" onClick={() => void duplicate(f.id)} disabled={busy===`dup:${f.id}`}>{t("duplicate")}</button>}
+                          {canUpdate && f.status !== "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("publish")}</button>}
+                          {canUpdate && f.status === "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "CLOSED")} disabled={busy===`status:${f.id}`}>{t("close")}</button>}
+                          {canUpdate && f.status === "CLOSED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("reopen")}</button>}
+                          {canDelete && <button className="button button-secondary" type="button" onClick={() => void remove(f.id)} disabled={busy===`del:${f.id}`}>{t("delete")}</button>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="forms-list-cards">
+              {filtered.map((f) => (
+                <article key={f.id} className="forms-list-card">
+                  <div className="forms-list-card-head">
+                    <div className="forms-table-title">
+                      <Link href={`/admin/forms/${f.id}`}>{f.title}</Link>
+                      {f.description ? <small>{f.description}</small> : <small>/{f.publicSlug}</small>}
+                    </div>
+                    <span className={`forms-status ${statusClass(f.status)}`}>{statusLabel(f.status)}</span>
+                  </div>
+                  <div className="forms-list-card-meta">
+                    <span className="forms-access">{statusLabel(f.accessMode)}</span>
+                    <span><strong>{f._count?.submissions ?? 0}</strong> {t("responses")}</span>
+                    <span>{new Date(f.updatedAt).toLocaleDateString()}</span>
+                  </div>
+                  <div className="forms-row-actions forms-list-card-actions">
+                    {canUpdate && <Link className="button button-secondary" href={`/admin/forms/${f.id}`}>{t("edit")}</Link>}
+                    <Link className="button button-secondary" href={`/admin/forms/${f.id}/responses`}>{t("responses")}</Link>
+                    <Link className="button button-secondary" href={`/forms/${f.publicSlug}`} target="_blank">{t("preview")}</Link>
+                    {canCreate && <button className="button button-secondary" type="button" onClick={() => void duplicate(f.id)} disabled={busy===`dup:${f.id}`}>{t("duplicate")}</button>}
+                    {canUpdate && f.status !== "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("publish")}</button>}
+                    {canUpdate && f.status === "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "CLOSED")} disabled={busy===`status:${f.id}`}>{t("close")}</button>}
+                    {canUpdate && f.status === "CLOSED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("reopen")}</button>}
+                    {canDelete && <button className="button button-secondary" type="button" onClick={() => void remove(f.id)} disabled={busy===`del:${f.id}`}>{t("delete")}</button>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>

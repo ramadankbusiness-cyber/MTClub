@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { QRCodeSVG } from "qrcode.react";
 import { useRouter } from "@/i18n/navigation";
@@ -38,6 +38,15 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDoc = (e: MouseEvent) => { if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [moreOpen]);
 
   function updateField(idx: number, patch: Partial<Field>) {
     setForm((cur) => { const fields = [...cur.fields]; fields[idx] = { ...fields[idx], ...patch }; return { ...cur, fields }; });
@@ -106,17 +115,30 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
       <div className="form-builder-topbar">
         <div className="form-builder-topbar-left">
           <span className={`forms-status ${statusClass}`}>{t(form.status as never) || form.status}</span>
-          <span className={`form-builder-status ${error ? "is-error" : message ? "is-saved" : ""}`}>
+          <span className={`form-builder-status ${error ? "is-error" : message ? "is-saved" : ""}`} role={error ? "alert" : "status"}>
             {busy ? t("saving") : error || message || ""}
           </span>
         </div>
         <div className="form-builder-topbar-right">
           <button className="button button-secondary" type="button" onClick={() => setPreview((p) => !p)}>{preview ? t("exitPreview") : t("previewMode")}</button>
-          <a className="button button-secondary" href={`/admin/forms/${form.id}/responses`}>{t("responsesTitle")}</a>
-          <button className="button button-secondary" type="button" onClick={() => void duplicate()} disabled={!!busy}>{t("duplicate")}</button>
-          <button className="button button-secondary" type="button" onClick={() => void save("CLOSED")} disabled={!!busy}>{t("close")}</button>
-          <button className="button button-secondary" type="button" onClick={() => void save("PUBLISHED")} disabled={!!busy}>{t("publish")}</button>
           <button className="button button-primary" type="button" onClick={() => void save()} disabled={!!busy}>{busy === "save" ? t("saving") : t("saveDraft")}</button>
+          <div className="form-builder-actions-desktop">
+            <a className="button button-secondary" href={`/admin/forms/${form.id}/responses`}>{t("responsesTitle")}</a>
+            <button className="button button-secondary" type="button" onClick={() => void duplicate()} disabled={!!busy}>{t("duplicate")}</button>
+            <button className="button button-secondary" type="button" onClick={() => void save("CLOSED")} disabled={!!busy}>{t("close")}</button>
+            <button className="button button-secondary" type="button" onClick={() => void save("PUBLISHED")} disabled={!!busy}>{t("publish")}</button>
+          </div>
+          <div className="form-builder-more" ref={moreRef}>
+            <button className="button button-secondary form-builder-more-btn" type="button" aria-expanded={moreOpen} aria-haspopup="menu" onClick={() => setMoreOpen((v) => !v)}>⋯</button>
+            {moreOpen && (
+              <div className="form-builder-more-menu" role="menu">
+                <a role="menuitem" className="form-builder-more-item" href={`/admin/forms/${form.id}/responses`} onClick={() => setMoreOpen(false)}>{t("responsesTitle")}</a>
+                <button role="menuitem" type="button" className="form-builder-more-item" onClick={() => { setMoreOpen(false); void duplicate(); }} disabled={!!busy}>{t("duplicate")}</button>
+                <button role="menuitem" type="button" className="form-builder-more-item" onClick={() => { setMoreOpen(false); void save("CLOSED"); }} disabled={!!busy}>{t("close")}</button>
+                <button role="menuitem" type="button" className="form-builder-more-item" onClick={() => { setMoreOpen(false); void save("PUBLISHED"); }} disabled={!!busy}>{t("publish")}</button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -178,10 +200,14 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
                       {field.isArchived && <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{t("archivedFieldHint")}</p>}
                     </div>
                     <div className="form-question-actions">
-                      <button className="button button-secondary" type="button" onClick={() => moveField(idx, -1)} aria-label={t("moveUp")}>↑</button>
-                      <button className="button button-secondary" type="button" onClick={() => moveField(idx, 1)} aria-label={t("moveDown")}>↓</button>
-                      <button className="button button-secondary" type="button" onClick={() => updateField(idx, { isArchived: !field.isArchived, required: field.isArchived ? field.required : false })}>{field.isArchived ? t("restore") : t("archiveField")}</button>
-                      <button className="button button-secondary" type="button" onClick={() => { if (field.id) { window.alert(t("archiveInstead")); return; } removeField(idx); }}>{t("remove")}</button>
+                      <div className="form-question-actions-group">
+                        <button className="button button-secondary" type="button" onClick={() => moveField(idx, -1)} aria-label={t("moveUp")}>↑</button>
+                        <button className="button button-secondary" type="button" onClick={() => moveField(idx, 1)} aria-label={t("moveDown")}>↓</button>
+                      </div>
+                      <div className="form-question-actions-group">
+                        <button className="button button-secondary" type="button" onClick={() => updateField(idx, { isArchived: !field.isArchived, required: field.isArchived ? field.required : false })}>{field.isArchived ? t("restore") : t("archiveField")}</button>
+                        <button className="button button-secondary" type="button" onClick={() => { if (field.id) { window.alert(t("archiveInstead")); return; } removeField(idx); }}>{t("remove")}</button>
+                      </div>
                     </div>
                   </div>
                 ))}

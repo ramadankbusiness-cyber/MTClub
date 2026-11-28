@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Link, usePathname } from "@/i18n/navigation";
 import { Menu, X } from "lucide-react";
@@ -39,6 +39,48 @@ export function Navbar() {
     setMenuOpen(false);
     setAccountMenuOpen(false);
   }, [pathname]);
+
+  const updateAccountMenuPosition = useCallback(() => {
+    const btn = accountButtonRef.current;
+    const menu = accountMenuRef.current;
+    if (!btn || !menu) return;
+    const btnRect = btn.getBoundingClientRect();
+    const pad = 8;
+    const gap = 12;
+    const spaceBelow = window.innerHeight - btnRect.bottom - gap - pad;
+    const spaceAbove = btnRect.top - gap - pad;
+    const placeAbove = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const maxH = Math.max(160, Math.floor(placeAbove ? spaceAbove : spaceBelow));
+    menu.style.setProperty("--account-menu-max-h", `${maxH}px`);
+    menu.style.maxHeight = `min(70dvh, ${maxH}px)`;
+    menu.style.top = placeAbove ? "auto" : `calc(100% + ${gap}px)`;
+    menu.style.bottom = placeAbove ? `calc(100% + ${gap}px)` : "auto";
+
+    // Keep menu inside viewport horizontally
+    const menuRect = menu.getBoundingClientRect();
+    const vw = window.innerWidth;
+    if (menuRect.right > vw - pad) {
+      const over = menuRect.right - (vw - pad);
+      menu.style.insetInlineEnd = `${-over}px`;
+    } else if (menuRect.left < pad) {
+      menu.style.insetInlineEnd = "auto";
+      menu.style.insetInlineStart = `${pad - btnRect.left}px`;
+    } else {
+      menu.style.insetInlineEnd = "";
+      menu.style.insetInlineStart = "";
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!accountMenuOpen) return;
+    updateAccountMenuPosition();
+    window.addEventListener("resize", updateAccountMenuPosition);
+    window.addEventListener("scroll", updateAccountMenuPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateAccountMenuPosition);
+      window.removeEventListener("scroll", updateAccountMenuPosition, true);
+    };
+  }, [accountMenuOpen, updateAccountMenuPosition]);
 
   return (
     <header className="site-header">

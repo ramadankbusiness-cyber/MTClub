@@ -77,28 +77,58 @@ export function AdminFormResponses({ formId }: { formId: string }) {
               </div>
             )
           ) : (
-            <div className="forms-table-wrap">
-              <table className="forms-table">
-                <thead><tr><th>{t("submittedAt")}</th><th>{t("respondent")}</th>{fields.map((f) => <th key={f.id}>{f.label}</th>)}</tr></thead>
-                <tbody>
-                  {items.length === 0 ? <tr><td colSpan={2 + fields.length}><div className="forms-empty"><h3>{t("noResponses")}</h3></div></td></tr> : items.map((s) => (
-                    <tr key={s.id}>
-                      <td>{new Date(s.submittedAt).toLocaleString()}</td>
-                      <td>{s.respondentName || s.respondentEmail || t("anonymous")}</td>
+            <>
+              <div className="forms-table-wrap forms-response-table-desktop">
+                <table className="forms-table">
+                  <thead><tr><th>{t("submittedAt")}</th><th>{t("respondent")}</th>{fields.map((f) => <th key={f.id}>{f.label}</th>)}</tr></thead>
+                  <tbody>
+                    {items.length === 0 ? <tr><td colSpan={2 + fields.length}><div className="forms-empty"><h3>{t("noResponses")}</h3></div></td></tr> : items.map((s) => (
+                      <tr key={s.id}>
+                        <td>{new Date(s.submittedAt).toLocaleString()}</td>
+                        <td>{s.respondentName || s.respondentEmail || t("anonymous")}</td>
+                        {fields.map((f) => {
+                          const a = s.answers.find((x) => x.fieldId === f.id);
+                          const v = a?.value;
+                          const text = Array.isArray(v) ? v.join(", ") : (v && typeof v === "object" ? (((v as {fileName?:string}).fileName) || "[file]") : (v ?? ""));
+                          return <td key={f.id}>
+                            <span>{String(text)}</span>
+                            {a?.hasFile && <div style={{ marginTop: 6 }}><a className="button button-secondary" style={{ minHeight: 30, padding: "0 10px", fontSize: 12 }} href={`/api/forms/${formId}/responses/${s.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}
+                          </td>;
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="forms-response-cards">
+                {items.length === 0 ? <div className="forms-empty"><h3>{t("noResponses")}</h3></div> : items.map((s) => (
+                  <article key={s.id} className="forms-response-card">
+                    <div className="forms-response-card-head">
+                      <div>
+                        <strong>{s.respondentName || s.respondentEmail || t("anonymous")}</strong>
+                        <div className="forms-response-card-meta">{new Date(s.submittedAt).toLocaleString()}</div>
+                      </div>
+                    </div>
+                    <dl className="forms-response-card-body">
                       {fields.map((f) => {
                         const a = s.answers.find((x) => x.fieldId === f.id);
                         const v = a?.value;
                         const text = Array.isArray(v) ? v.join(", ") : (v && typeof v === "object" ? (((v as {fileName?:string}).fileName) || "[file]") : (v ?? ""));
-                        return <td key={f.id}>
-                          <span>{String(text)}</span>
-                          {a?.hasFile && <div style={{ marginTop: 6 }}><a className="button button-secondary" style={{ minHeight: 30, padding: "0 10px", fontSize: 12 }} href={`/api/forms/${formId}/responses/${s.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}
-                        </td>;
+                        return (
+                          <div key={f.id} className="forms-response-card-row">
+                            <dt>{f.label}</dt>
+                            <dd>
+                              <span>{String(text || "—")}</span>
+                              {a?.hasFile && <div style={{ marginTop: 6 }}><a className="button button-secondary" style={{ minHeight: 30, padding: "0 10px", fontSize: 12 }} href={`/api/forms/${formId}/responses/${s.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}
+                            </dd>
+                          </div>
+                        );
                       })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                    </dl>
+                  </article>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
