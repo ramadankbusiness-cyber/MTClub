@@ -63,43 +63,74 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
     finally { setSubmitting(false); }
   }
 
-  if (loading) return <p>...</p>;
-  if (authRequired) return <div className="card" style={{ padding: 24 }}><h1>{t("formNotFound")}</h1><p>Please log in to access this form.</p><a className="button button-primary" href={`/${locale}/login`}>Login</a></div>;
-  if (error && !form) return <div className="card" style={{ padding: 24 }}><p>{error}</p></div>;
+  if (loading) return <div className="public-form-shell"><div className="public-form-card"><div className="public-form-body"><p style={{ color: "var(--muted)" }}>{t("loading")}</p></div></div></div>;
+  if (authRequired) return (
+    <div className="public-form-shell"><div className="public-form-card">
+      <div className="public-form-hero"><p className="public-form-eyebrow">MT Club</p><h1>{t("formNotFound")}</h1><p>{t("loginRequiredForm")}</p></div>
+      <div className="public-form-body"><a className="button button-primary" href={`/${locale}/login`}>{t("login")}</a></div>
+    </div></div>
+  );
+  if (error && !form) return <div className="public-form-shell"><div className="public-form-card"><div className="public-form-body"><p className="public-form-error" role="alert">{error}</p></div></div></div>;
   if (!form) return null;
-  if (submitted) return <div className="card" style={{ padding: 24 }}><h1>{title}</h1><p role="status">{t("submitSuccess")}</p></div>;
-  if (!form.isOpen) return <div className="card" style={{ padding: 24 }}><h1>{title}</h1><p>{t("closedMsg")}</p></div>;
+  if (submitted) return (
+    <div className="public-form-shell" dir={isAr ? "rtl" : "ltr"}>
+      <div className="public-form-card">
+        <div className="public-form-success">
+          <div className="public-form-success-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <h2>{title}</h2>
+          <p role="status">{t("submitSuccess")}</p>
+        </div>
+      </div>
+    </div>
+  );
+  if (!form.isOpen) return (
+    <div className="public-form-shell" dir={isAr ? "rtl" : "ltr"}>
+      <div className="public-form-card">
+        <div className="public-form-hero"><p className="public-form-eyebrow">MT Club</p><h1>{title}</h1><p>{t("closedMsg")}</p></div>
+      </div>
+    </div>
+  );
 
   return (
-    <form className="card" style={{ padding: 24, display: "grid", gap: 16 }} onSubmit={submit} dir={isAr ? "rtl" : "ltr"}>
-      <div>
-        <h1>{title}</h1>
-        {desc && <p>{desc}</p>}
-      </div>
-      {form.fields.map((f) => {
-        const label = (isAr && f.labelAr) ? f.labelAr : f.label;
-        const description = (isAr && f.descriptionAr) ? f.descriptionAr : f.description;
-        const v = answers[f.id];
-        return (
-          <div key={f.id}>
-            <label style={{ display: "block", marginBottom: 6 }}><strong>{label}{f.required ? " *" : ""}</strong></label>
-            {description && <p style={{ marginTop: 0 }}><small>{description}</small></p>}
-            {f.type === "SHORT_ANSWER" && <input className="input" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
-            {f.type === "PARAGRAPH" && <textarea className="input" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
-            {f.type === "EMAIL" && <input className="input" type="email" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
-            {f.type === "PHONE" && <input className="input" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
-            {f.type === "NUMBER" && <input className="input" type="number" value={typeof v === "number" || typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value === "" ? "" : Number(e.target.value))} required={f.required} />}
-            {f.type === "DATE" && <input className="input" type="date" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
-            {f.type === "TIME" && <input className="input" type="time" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
-            {f.type === "DROPDOWN" && <select className="input" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required}><option value="">{t("selectOption")}</option>{(Array.isArray(f.options)?f.options:[]).map((o: string) => <option key={o} value={o}>{o}</option>)}</select>}
-            {f.type === "MULTIPLE_CHOICE" && (Array.isArray(f.options)?f.options:[]).map((o: string) => <div key={o}><label><input type="radio" name={f.id} value={o} checked={v === o} onChange={() => setValue(f.id, o)} required={f.required} /> {o}</label></div>)}
-            {f.type === "CHECKBOXES" && (Array.isArray(f.options)?f.options:[]).map((o: string) => { const arr = Array.isArray(v) ? v : []; return <div key={o}><label><input type="checkbox" checked={arr.includes(o)} onChange={(e) => { const next = e.target.checked ? [...arr, o] : arr.filter((x: string) => x !== o); setValue(f.id, next); }} /> {o}</label></div>; })}
-            {f.type === "FILE_UPLOAD" && <div><input className="input" type="file" onChange={(e) => { const file = e.target.files?.[0]; if (file) void uploadFile(f.id, file); }} />{uploading === f.id && <small>{t("uploading")}</small>}{typeof v === "object" && v && (v as {fileName?:string}).fileName && <small>{(v as {fileName?:string}).fileName}</small>}</div>}
+    <div className="public-form-shell" dir={isAr ? "rtl" : "ltr"}>
+      <form className="public-form-card" onSubmit={submit} noValidate={false}>
+        <div className="public-form-hero">
+          <p className="public-form-eyebrow">{t("publicFormEyebrow")}</p>
+          <h1>{title}</h1>
+          {desc && <p>{desc}</p>}
+        </div>
+        <div className="public-form-body">
+          {form.fields.map((f) => {
+            const label = (isAr && f.labelAr) ? f.labelAr : f.label;
+            const description = (isAr && f.descriptionAr) ? f.descriptionAr : f.description;
+            const v = answers[f.id];
+            return (
+              <div key={f.id} className="public-form-field">
+                <label className="public-form-label" htmlFor={`field-${f.id}`}>
+                  {label}{f.required ? <span className="req" aria-hidden="true"> *</span> : ""}
+                </label>
+                {description && <p className="public-form-help">{description}</p>}
+                {f.type === "SHORT_ANSWER" && <input id={`field-${f.id}`} className="public-form-input" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
+                {f.type === "PARAGRAPH" && <textarea id={`field-${f.id}`} className="public-form-textarea" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
+                {f.type === "EMAIL" && <input id={`field-${f.id}`} className="public-form-input" type="email" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
+                {f.type === "PHONE" && <input id={`field-${f.id}`} className="public-form-input" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
+                {f.type === "NUMBER" && <input id={`field-${f.id}`} className="public-form-input" type="number" value={typeof v === "number" || typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value === "" ? "" : Number(e.target.value))} required={f.required} />}
+                {f.type === "DATE" && <input id={`field-${f.id}`} className="public-form-input" type="date" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
+                {f.type === "TIME" && <input id={`field-${f.id}`} className="public-form-input" type="time" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required} />}
+                {f.type === "DROPDOWN" && <select id={`field-${f.id}`} className="public-form-select" value={typeof v === "string" ? v : ""} onChange={(e) => setValue(f.id, e.target.value)} required={f.required}><option value="">{t("selectOption")}</option>{(Array.isArray(f.options)?f.options:[]).map((o: string) => <option key={o} value={o}>{o}</option>)}</select>}
+                {f.type === "MULTIPLE_CHOICE" && <div className="public-form-choice-list" role="radiogroup" aria-labelledby={`field-${f.id}`}>{(Array.isArray(f.options)?f.options:[]).map((o: string) => <label key={o} className="public-form-choice"><input type="radio" name={f.id} value={o} checked={v === o} onChange={() => setValue(f.id, o)} required={f.required} /> <span>{o}</span></label>)}</div>}
+                {f.type === "CHECKBOXES" && <div className="public-form-choice-list">{(Array.isArray(f.options)?f.options:[]).map((o: string) => { const arr = Array.isArray(v) ? v : []; return <label key={o} className="public-form-choice"><input type="checkbox" checked={arr.includes(o)} onChange={(e) => { const next = e.target.checked ? [...arr, o] : arr.filter((x: string) => x !== o); setValue(f.id, next); }} /> <span>{o}</span></label>; })}</div>}
+                {f.type === "FILE_UPLOAD" && <div className="public-form-file"><input id={`field-${f.id}`} className="public-form-input" type="file" onChange={(e) => { const file = e.target.files?.[0]; if (file) void uploadFile(f.id, file); }} />{uploading === f.id && <span className="public-form-file-meta">{t("uploading")}</span>}{typeof v === "object" && v && (v as {fileName?:string}).fileName && <span className="public-form-file-meta">{(v as {fileName?:string}).fileName}</span>}</div>}
+              </div>
+            );
+          })}
+          {error && <p className="public-form-error" role="alert">{error}</p>}
+          <div className="public-form-footer">
+            <button className="button button-primary" type="submit" disabled={submitting || !!uploading}>{submitting ? t("submitting") : t("submit")}</button>
+            {uploading && <span className="public-form-file-meta">{t("uploading")}</span>}
           </div>
-        );
-      })}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <div><button className="button button-primary" type="submit" disabled={submitting || !!uploading}>{submitting ? t("submitting") : t("submit")}</button></div>
-    </form>
+        </div>
+      </form>
+    </div>
   );
 }

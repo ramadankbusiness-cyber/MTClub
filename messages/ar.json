@@ -1039,7 +1039,21 @@
           "kindGeneral": "عام",
           "edit": "تعديل",
           "responses": "الاستجابات"
-        }
+        },
+        "loading": "جارٍ التحميل...",
+        "login": "تسجيل الدخول",
+        "loginRequiredForm": "يرجى تسجيل الدخول للوصول إلى هذا النموذج.",
+        "publicFormEyebrow": "نموذج MT Club",
+        "previewEyebrow": "معاينة",
+        "builderEmptyHint": "ابدأ ببناء النموذج بإضافة سؤالك الأول.",
+        "archiveInstead": "لا يمكن حذف الأسئلة التي تحتوي على ردود. استخدم الأرشفة بدلاً من ذلك.",
+        "restore": "استعادة",
+        "archiveField": "أرشفة",
+        "selectEvent": "اختر فعالية",
+        "download": "تنزيل",
+        "archivedFieldHint": "الأسئلة المؤرشفة مخفية عن المستجيبين ولا يمكن أن تكون مطلوبة.",
+        "moveUp": "تحريك لأعلى",
+        "moveDown": "تحريك لأسفل"
       },
       "eventDashboard": {
         "title": "لوحة الفعالية",

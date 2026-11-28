@@ -1039,7 +1039,21 @@
           "kindGeneral": "General",
           "edit": "Edit",
           "responses": "Responses"
-        }
+        },
+        "loading": "Loading...",
+        "login": "Login",
+        "loginRequiredForm": "Please log in to access this form.",
+        "publicFormEyebrow": "MT Club Form",
+        "previewEyebrow": "Preview",
+        "builderEmptyHint": "Start building your form by adding your first question.",
+        "archiveInstead": "Questions with existing responses cannot be deleted. Use Archive instead.",
+        "restore": "Restore",
+        "archiveField": "Archive",
+        "selectEvent": "Select event",
+        "download": "Download",
+        "archivedFieldHint": "Archived questions are hidden from respondents and cannot be required.",
+        "moveUp": "Move up",
+        "moveDown": "Move down"
       },
       "eventDashboard": {
         "title": "Event dashboard",

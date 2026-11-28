@@ -36,54 +36,72 @@ export function AdminFormResponses({ formId }: { formId: string }) {
         if (Array.isArray(v)) v.forEach((x) => { const k = String(x); counts[k] = (counts[k] || 0) + 1; });
         else if (typeof v === "string" && v) counts[v] = (counts[v] || 0) + 1;
       }
-      return { field: f, counts };
+      const max = Math.max(1, ...Object.values(counts));
+      return { field: f, counts, max };
     });
   }, [fields, items]);
 
   return (
-    <div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-        <a className="button button-secondary" href={`/api/forms/${formId}/responses/export?format=csv`}>{t("exportCsv")}</a>
-        <a className="button button-secondary" href={`/api/forms/${formId}/responses/export?format=xlsx`}>{t("exportXlsx")}</a>
-        <input className="input" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="button button-secondary" type="button" onClick={() => void load()}>{t("search")}</button>
-        <button className="button button-secondary" type="button" onClick={() => setTab("summary")}>{t("responseSummary")}</button>
-        <button className="button button-secondary" type="button" onClick={() => setTab("individual")}>{t("individual")}</button>
-      </div>
-      <p>{t("totalResponses")}: {total}</p>
-      {loading ? <p>...</p> : tab === "summary" ? (
-        <div style={{ display: "grid", gap: 12 }}>
-          {summaries.length === 0 ? <p>{t("noResponses")}</p> : summaries.map((s) => (
-            <div key={s.field.id} className="card" style={{ padding: 12 }}>
-              <strong>{s.field.label}</strong>
-              <ul>{Object.entries(s.counts).map(([k,v]) => <li key={k}>{k}: {v}</li>)}</ul>
+    <div className="forms-shell">
+      <div className="forms-panel">
+        <div className="forms-panel-head">
+          <div className="forms-toolbar" style={{ flex: 1 }}>
+            <button className={`button ${tab === "summary" ? "button-primary" : "button-secondary"}`} type="button" onClick={() => setTab("summary")}>{t("responseSummary")}</button>
+            <button className={`button ${tab === "individual" ? "button-primary" : "button-secondary"}`} type="button" onClick={() => setTab("individual")}>{t("individual")}</button>
+            <input className="input forms-toolbar-search" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <button className="button button-secondary" type="button" onClick={() => void load()}>{t("search")}</button>
+          </div>
+          <div className="forms-toolbar">
+            <a className="button button-secondary" href={`/api/forms/${formId}/responses/export?format=csv`}>{t("exportCsv")}</a>
+            <a className="button button-secondary" href={`/api/forms/${formId}/responses/export?format=xlsx`}>{t("exportXlsx")}</a>
+          </div>
+        </div>
+        <div className="forms-panel-body">
+          <p style={{ marginTop: 0, color: "var(--muted)" }}>{t("totalResponses")}: <strong style={{ color: "var(--ink)" }}>{total}</strong></p>
+          {loading ? <p style={{ color: "var(--muted)" }}>{t("loading")}</p> : tab === "summary" ? (
+            summaries.length === 0 ? <div className="forms-empty"><h3>{t("noResponses")}</h3><p>{t("responseSummary")}</p></div> : (
+              <div className="forms-response-summary">
+                {summaries.map((s) => (
+                  <div key={s.field.id} className="forms-summary-card">
+                    <h3>{s.field.label}</h3>
+                    <div className="forms-summary-bar">
+                      {Object.entries(s.counts).map(([k,v]) => (
+                        <div key={k} className="forms-summary-row">
+                          <div className="forms-summary-row-head"><span>{k}</span><span>{v}</span></div>
+                          <div className="forms-summary-track"><div className="forms-summary-fill" style={{ width: `${(v / s.max) * 100}%` }} /></div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="forms-table-wrap">
+              <table className="forms-table">
+                <thead><tr><th>{t("submittedAt")}</th><th>{t("respondent")}</th>{fields.map((f) => <th key={f.id}>{f.label}</th>)}</tr></thead>
+                <tbody>
+                  {items.length === 0 ? <tr><td colSpan={2 + fields.length}><div className="forms-empty"><h3>{t("noResponses")}</h3></div></td></tr> : items.map((s) => (
+                    <tr key={s.id}>
+                      <td>{new Date(s.submittedAt).toLocaleString()}</td>
+                      <td>{s.respondentName || s.respondentEmail || t("anonymous")}</td>
+                      {fields.map((f) => {
+                        const a = s.answers.find((x) => x.fieldId === f.id);
+                        const v = a?.value;
+                        const text = Array.isArray(v) ? v.join(", ") : (v && typeof v === "object" ? (((v as {fileName?:string}).fileName) || "[file]") : (v ?? ""));
+                        return <td key={f.id}>
+                          <span>{String(text)}</span>
+                          {a?.hasFile && <div style={{ marginTop: 6 }}><a className="button button-secondary" style={{ minHeight: 30, padding: "0 10px", fontSize: 12 }} href={`/api/forms/${formId}/responses/${s.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}
+                        </td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          )}
         </div>
-      ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table className="admin-table">
-            <thead><tr><th>{t("submittedAt")}</th><th>{t("respondent")}</th>{fields.map((f) => <th key={f.id}>{f.label}</th>)}</tr></thead>
-            <tbody>
-              {items.length === 0 ? <tr><td colSpan={2 + fields.length}>{t("noResponses")}</td></tr> : items.map((s) => (
-                <tr key={s.id}>
-                  <td>{new Date(s.submittedAt).toLocaleString()}</td>
-                  <td>{s.respondentName || s.respondentEmail || t("anonymous")}</td>
-                  {fields.map((f) => {
-                    const a = s.answers.find((x) => x.fieldId === f.id);
-                    const v = a?.value;
-                    const text = Array.isArray(v) ? v.join(", ") : (v && typeof v === "object" ? (((v as {fileName?:string}).fileName) || "[file]") : (v ?? ""));
-                    return <td key={f.id}>
-                      {String(text)}
-                      {a?.hasFile && <div><a href={`/api/forms/${formId}/responses/${s.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">Download</a></div>}
-                    </td>;
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

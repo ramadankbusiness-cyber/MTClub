@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { QRCodeSVG } from "qrcode.react";
 import { useRouter } from "@/i18n/navigation";
@@ -18,6 +18,10 @@ type FormData = {
 
 const TYPES = ["SHORT_ANSWER","PARAGRAPH","MULTIPLE_CHOICE","CHECKBOXES","DROPDOWN","NUMBER","DATE","TIME","EMAIL","PHONE","FILE_UPLOAD"] as const;
 const choiceTypes = new Set(["MULTIPLE_CHOICE","CHECKBOXES","DROPDOWN"]);
+const TYPE_LABELS: Record<string, string> = {
+  SHORT_ANSWER: "Short answer", PARAGRAPH: "Paragraph", MULTIPLE_CHOICE: "Multiple choice", CHECKBOXES: "Checkboxes",
+  DROPDOWN: "Dropdown", NUMBER: "Number", DATE: "Date", TIME: "Time", EMAIL: "Email", PHONE: "Phone", FILE_UPLOAD: "File upload",
+};
 
 function emptyField(order: number): Field { return { type: "SHORT_ANSWER", label: "", labelAr: "", description: "", descriptionAr: "", required: false, order, options: [], isArchived: false }; }
 
@@ -31,6 +35,7 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
   });
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
@@ -60,7 +65,7 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
   }
 
   async function save(status?: string) {
-    setBusy(status || "save"); setMessage("");
+    setBusy(status || "save"); setMessage(""); setError("");
     try {
       const payload = {
         title: form.title, titleAr: form.titleAr || null, description: form.description || null, descriptionAr: form.descriptionAr || null,
@@ -74,18 +79,18 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
       if (!res.ok) throw new Error(data.error || t("saveError"));
       setForm((cur) => ({ ...cur, ...data.form, fields: (data.form.fields as Field[]).map((f, i) => ({ ...f, options: Array.isArray(f.options) ? f.options : [], order: i })), eventLinks: (data.form.eventLinks as Array<{ event: { id: string; title: string; titleAr?: string | null }; kind: string }>).map((l) => ({ eventId: l.event.id, kind: l.kind, event: l.event })) }));
       setMessage(t("saved"));
-    } catch (e: unknown) { setMessage(e instanceof Error ? e.message : t("saveError")); }
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : t("saveError")); }
     finally { setBusy(null); }
   }
 
   async function duplicate() {
-    setBusy("duplicate");
+    setBusy("duplicate"); setError(""); setMessage("");
     try {
       const res = await fetch(`/api/forms/${form.id}/duplicate`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t("saveError"));
       router.push(`/admin/forms/${data.form.id}`);
-    } catch (e: unknown) { setMessage(e instanceof Error ? e.message : t("saveError")); }
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : t("saveError")); }
     finally { setBusy(null); }
   }
 
@@ -94,117 +99,172 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
     return `${window.location.origin}/forms/${form.publicSlug}`;
   }, [form.publicSlug]);
 
+  const statusClass = form.status === "PUBLISHED" ? "is-published" : form.status === "CLOSED" ? "is-closed" : form.status === "ARCHIVED" ? "is-archived" : "is-draft";
+
   return (
-    <div className="admin-form-builder">
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
-        <button className="button button-primary" type="button" onClick={() => void save()} disabled={!!busy}>{busy === "save" ? t("saving") : t("saveDraft")}</button>
-        <button className="button button-secondary" type="button" onClick={() => void save("PUBLISHED")} disabled={!!busy}>{t("publish")}</button>
-        <button className="button button-secondary" type="button" onClick={() => void save("CLOSED")} disabled={!!busy}>{t("close")}</button>
-        <button className="button button-secondary" type="button" onClick={() => void duplicate()} disabled={!!busy}>{t("duplicate")}</button>
-        <button className="button button-secondary" type="button" onClick={() => setPreview((p) => !p)}>{preview ? t("exitPreview") : t("previewMode")}</button>
-        <a className="button button-secondary" href={`/admin/forms/${form.id}/responses`}>{t("responsesTitle")}</a>
+    <div className="form-builder">
+      <div className="form-builder-topbar">
+        <div className="form-builder-topbar-left">
+          <span className={`forms-status ${statusClass}`}>{t(form.status as never) || form.status}</span>
+          <span className={`form-builder-status ${error ? "is-error" : message ? "is-saved" : ""}`}>
+            {busy ? t("saving") : error || message || ""}
+          </span>
+        </div>
+        <div className="form-builder-topbar-right">
+          <button className="button button-secondary" type="button" onClick={() => setPreview((p) => !p)}>{preview ? t("exitPreview") : t("previewMode")}</button>
+          <a className="button button-secondary" href={`/admin/forms/${form.id}/responses`}>{t("responsesTitle")}</a>
+          <button className="button button-secondary" type="button" onClick={() => void duplicate()} disabled={!!busy}>{t("duplicate")}</button>
+          <button className="button button-secondary" type="button" onClick={() => void save("CLOSED")} disabled={!!busy}>{t("close")}</button>
+          <button className="button button-secondary" type="button" onClick={() => void save("PUBLISHED")} disabled={!!busy}>{t("publish")}</button>
+          <button className="button button-primary" type="button" onClick={() => void save()} disabled={!!busy}>{busy === "save" ? t("saving") : t("saveDraft")}</button>
+        </div>
       </div>
-      {message && <p role="status">{message}</p>}
 
       {!preview ? (
-        <div style={{ display: "grid", gap: 16 }}>
-          <section className="card" style={{ padding: 16 }}>
-            <h2>{t("settings")}</h2>
-            <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
-              <label>{t("formTitle")}<input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-              <label>{t("formTitleAr")}<input className="input" dir="rtl" value={form.titleAr || ""} onChange={(e) => setForm({ ...form, titleAr: e.target.value })} /></label>
-              <label>{t("access")}<select className="input" value={form.accessMode} onChange={(e) => setForm({ ...form, accessMode: e.target.value })}><option value="MEMBERS_ONLY">{t("MEMBERS_ONLY")}</option><option value="AUTHENTICATED_USERS">{t("AUTHENTICATED_USERS")}</option><option value="PUBLIC">{t("PUBLIC")}</option></select></label>
-              <label>{t("duplicatePolicy")}<select className="input" value={form.duplicatePolicy} onChange={(e) => setForm({ ...form, duplicatePolicy: e.target.value })}><option value="ALLOW">{t("allowDuplicates")}</option><option value="ONE_PER_USER">{t("onePerUser")}</option><option value="ONE_PER_EMAIL">{t("onePerEmail")}</option><option value="ONE_PER_IP">{t("onePerIp")}</option></select></label>
-              <label>{t("openAt")}<input className="input" type="datetime-local" value={form.opensAt ? form.opensAt.slice(0,16) : ""} onChange={(e) => setForm({ ...form, opensAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /></label>
-              <label>{t("closeAt")}<input className="input" type="datetime-local" value={form.closesAt ? form.closesAt.slice(0,16) : ""} onChange={(e) => setForm({ ...form, closesAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /></label>
-              <label>{t("maxResponses")}<input className="input" type="number" min={1} value={form.maxResponses ?? ""} onChange={(e) => setForm({ ...form, maxResponses: e.target.value ? Number(e.target.value) : null })} /></label>
-              <label>{t("status")}<select className="input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="DRAFT">{t("DRAFT")}</option><option value="PUBLISHED">{t("PUBLISHED")}</option><option value="CLOSED">{t("CLOSED")}</option><option value="ARCHIVED">{t("ARCHIVED")}</option></select></label>
-            </div>
-            <label style={{ display: "block", marginTop: 12 }}>{t("description")}<textarea className="input" value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-            <label style={{ display: "block", marginTop: 12 }}>{t("descriptionAr")}<textarea className="input" dir="rtl" value={form.descriptionAr || ""} onChange={(e) => setForm({ ...form, descriptionAr: e.target.value })} /></label>
-            <div style={{ marginTop: 12 }}>
-              <strong>{t("publicLink")}</strong>: <a href={shareUrl} target="_blank" rel="noreferrer">{shareUrl}</a>
-              {form.status === "PUBLISHED" && form.accessMode === "PUBLIC" && (
-                <div style={{ marginTop: 12 }}>
-                  <QRCodeSVG value={shareUrl} size={140} includeMargin />
+        <div className="form-builder-grid">
+          <div className="form-builder-main">
+            <section className="form-card">
+              <div className="form-card-head"><h2>{t("settings")}</h2></div>
+              <div className="form-card-body">
+                <div className="form-field-grid">
+                  <label className="form-label">{t("formTitle")}<input className="form-input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+                  <label className="form-label">{t("formTitleAr")}<input className="form-input" dir="rtl" value={form.titleAr || ""} onChange={(e) => setForm({ ...form, titleAr: e.target.value })} /></label>
+                  <label className="form-label full">{t("description")}<textarea className="form-textarea" value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+                  <label className="form-label full">{t("descriptionAr")}<textarea className="form-textarea" dir="rtl" value={form.descriptionAr || ""} onChange={(e) => setForm({ ...form, descriptionAr: e.target.value })} /></label>
                 </div>
-              )}
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <strong>{t("eventLinks")}</strong>
-              {form.eventLinks.map((l, idx) => (
-                <div key={`${l.eventId}-${idx}`} style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <select className="input" value={l.eventId} onChange={(e) => { const next=[...form.eventLinks]; next[idx]={...next[idx], eventId: e.target.value}; setForm({...form, eventLinks: next}); }}>
-                    <option value="">Select event</option>
-                    {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
-                  </select>
-                  <select className="input" value={l.kind} onChange={(e) => { const next=[...form.eventLinks]; next[idx]={...next[idx], kind: e.target.value}; setForm({...form, eventLinks: next}); }}>
-                    <option value="REGISTRATION">{t("REGISTRATION")}</option><option value="FEEDBACK">{t("FEEDBACK")}</option><option value="GENERAL">{t("GENERAL")}</option>
-                  </select>
-                  <button className="button button-secondary" type="button" onClick={() => setForm({ ...form, eventLinks: form.eventLinks.filter((_, i) => i !== idx) })}>{t("remove")}</button>
-                </div>
-              ))}
-              <div style={{ marginTop: 8 }}><button className="button button-secondary" type="button" onClick={() => setForm({ ...form, eventLinks: [...form.eventLinks, { eventId: events[0]?.id || "", kind: "GENERAL" }] })}>{t("addEvent")}</button></div>
-            </div>
-          </section>
-
-          <section className="card" style={{ padding: 16 }}>
-            <h2>{t("questions")}</h2>
-            {form.fields.map((field, idx) => (
-              <div key={field.id || idx} draggable onDragStart={() => onDragStart(idx)} onDragOver={onDragOver} onDrop={() => onDrop(idx)} style={{ border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 12, marginBottom: 12, opacity: dragIndex === idx ? 0.6 : 1, cursor: "grab" }}>
-                <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
-                  <label>{t("question")}<input className="input" value={field.label} onChange={(e) => updateField(idx, { label: e.target.value })} /></label>
-                  <label>{t("questionAr")}<input className="input" dir="rtl" value={field.labelAr || ""} onChange={(e) => updateField(idx, { labelAr: e.target.value })} /></label>
-                  <label>{t("type")}<select className="input" value={field.type} onChange={(e) => { const type = e.target.value; updateField(idx, { type, options: choiceTypes.has(type) ? (field.options?.length ? field.options : ["Option 1"]) : [] }); }}>
-                    {TYPES.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
-                  </select></label>
-                  <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={!!field.required} onChange={(e) => updateField(idx, { required: e.target.checked })} /> {t("required")}</label>
-                </div>
-                <label style={{ display: "block", marginTop: 8 }}>{t("description")}<input className="input" value={field.description || ""} onChange={(e) => updateField(idx, { description: e.target.value })} /></label>
-                {choiceTypes.has(field.type) && (
-                  <div style={{ marginTop: 8 }}>
-                    <strong>{t("options")}</strong>
-                    {(field.options || []).map((opt, oi) => (
-                      <div key={oi} style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                        <input className="input" value={opt} onChange={(e) => { const next=[...(field.options||[])]; next[oi]=e.target.value; updateField(idx, { options: next }); }} />
-                        <button className="button button-secondary" type="button" onClick={() => updateField(idx, { options: (field.options || []).filter((_, i) => i !== oi) })}>{t("remove")}</button>
-                      </div>
-                    ))}
-                    <button className="button button-secondary" type="button" style={{ marginTop: 6 }} onClick={() => updateField(idx, { options: [...(field.options || []), `Option ${(field.options?.length || 0) + 1}`] })}>{t("addOption")}</button>
-                  </div>
-                )}
-                <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-                  <button className="button button-secondary" type="button" onClick={() => moveField(idx, -1)}>↑</button>
-                  <button className="button button-secondary" type="button" onClick={() => moveField(idx, 1)}>↓</button>
-                  <button className="button button-secondary" type="button" onClick={() => updateField(idx, { isArchived: !field.isArchived, required: field.isArchived ? field.required : false })}>{field.isArchived ? "Restore" : "Archive"}</button>
-                  <button className="button button-secondary" type="button" onClick={() => { if (field.id) { window.alert("Questions with existing responses cannot be deleted. Use Archive instead."); return; } removeField(idx); }}>{t("remove")}</button>
-                </div>
-                {field.isArchived && <p style={{ marginTop: 8 }}><small>Archived questions are hidden from respondents and cannot be required.</small></p>}
               </div>
-            ))}
-            <button className="button button-primary" type="button" onClick={addField}>{t("addQuestion")}</button>
-          </section>
+            </section>
+
+            <section className="form-card">
+              <div className="form-card-head"><h2>{t("questions")}</h2><span style={{ color: "var(--muted)", fontSize: 13 }}>{form.fields.length}</span></div>
+              <div className="form-card-body">
+                {form.fields.length === 0 ? (
+                  <div className="form-builder-empty">
+                    <strong>{t("addQuestion")}</strong>
+                    <span>{t("builderEmptyHint")}</span>
+                  </div>
+                ) : form.fields.map((field, idx) => (
+                  <div key={field.id || idx} className={`form-question-card ${dragIndex === idx ? "is-dragging" : ""} ${field.isArchived ? "is-archived" : ""}`} draggable onDragStart={() => onDragStart(idx)} onDragOver={onDragOver} onDrop={() => onDrop(idx)}>
+                    <div className="form-question-head">
+                      <span className="form-question-drag" aria-hidden="true" title="Drag">⋮⋮</span>
+                      <span className="form-question-num">#{idx + 1}</span>
+                      <strong style={{ fontSize: 14 }}>{field.label || t("question")}</strong>
+                      <span className="form-question-type">{TYPE_LABELS[field.type] || field.type}</span>
+                    </div>
+                    <div className="form-question-body">
+                      <div className="form-field-grid">
+                        <label className="form-label">{t("question")}<input className="form-input" value={field.label} onChange={(e) => updateField(idx, { label: e.target.value })} /></label>
+                        <label className="form-label">{t("questionAr")}<input className="form-input" dir="rtl" value={field.labelAr || ""} onChange={(e) => updateField(idx, { labelAr: e.target.value })} /></label>
+                        <label className="form-label">{t("type")}
+                          <select className="form-select" value={field.type} onChange={(e) => { const type = e.target.value; updateField(idx, { type, options: choiceTypes.has(type) ? (field.options?.length ? field.options : ["Option 1"]) : [] }); }}>
+                            {TYPES.map((tp) => <option key={tp} value={tp}>{TYPE_LABELS[tp] || tp}</option>)}
+                          </select>
+                        </label>
+                        <label className="form-toggle" style={{ alignSelf: "end", minHeight: 44 }}><input type="checkbox" checked={!!field.required} onChange={(e) => updateField(idx, { required: e.target.checked })} /> {t("required")}</label>
+                        <label className="form-label full">{t("description")}<input className="form-input" value={field.description || ""} onChange={(e) => updateField(idx, { description: e.target.value })} /></label>
+                      </div>
+                      {choiceTypes.has(field.type) && (
+                        <div className="form-options">
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{t("options")}</div>
+                          {(field.options || []).map((opt, oi) => (
+                            <div key={oi} className="form-option-row">
+                              <input className="form-input" value={opt} onChange={(e) => { const next=[...(field.options||[])]; next[oi]=e.target.value; updateField(idx, { options: next }); }} />
+                              <button className="form-option-remove" type="button" aria-label={t("remove")} onClick={() => updateField(idx, { options: (field.options || []).filter((_, i) => i !== oi) })}>×</button>
+                            </div>
+                          ))}
+                          <div><button className="button button-secondary" type="button" onClick={() => updateField(idx, { options: [...(field.options || []), `Option ${(field.options?.length || 0) + 1}`] })}>{t("addOption")}</button></div>
+                        </div>
+                      )}
+                      {field.isArchived && <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{t("archivedFieldHint")}</p>}
+                    </div>
+                    <div className="form-question-actions">
+                      <button className="button button-secondary" type="button" onClick={() => moveField(idx, -1)} aria-label={t("moveUp")}>↑</button>
+                      <button className="button button-secondary" type="button" onClick={() => moveField(idx, 1)} aria-label={t("moveDown")}>↓</button>
+                      <button className="button button-secondary" type="button" onClick={() => updateField(idx, { isArchived: !field.isArchived, required: field.isArchived ? field.required : false })}>{field.isArchived ? t("restore") : t("archiveField")}</button>
+                      <button className="button button-secondary" type="button" onClick={() => { if (field.id) { window.alert(t("archiveInstead")); return; } removeField(idx); }}>{t("remove")}</button>
+                    </div>
+                  </div>
+                ))}
+                <button className="form-add-question" type="button" onClick={addField}>+ {t("addQuestion")}</button>
+              </div>
+            </section>
+          </div>
+
+          <aside className="form-builder-side">
+            <section className="form-card">
+              <div className="form-card-head"><h3>{t("settings")}</h3></div>
+              <div className="form-card-body">
+                <label className="form-label">{t("access")}<select className="form-select" value={form.accessMode} onChange={(e) => setForm({ ...form, accessMode: e.target.value })}><option value="MEMBERS_ONLY">{t("MEMBERS_ONLY")}</option><option value="AUTHENTICATED_USERS">{t("AUTHENTICATED_USERS")}</option><option value="PUBLIC">{t("PUBLIC")}</option></select></label>
+                <label className="form-label">{t("duplicatePolicy")}<select className="form-select" value={form.duplicatePolicy} onChange={(e) => setForm({ ...form, duplicatePolicy: e.target.value })}><option value="ALLOW">{t("allowDuplicates")}</option><option value="ONE_PER_USER">{t("onePerUser")}</option><option value="ONE_PER_EMAIL">{t("onePerEmail")}</option><option value="ONE_PER_IP">{t("onePerIp")}</option></select></label>
+                <label className="form-label">{t("status")}<select className="form-select" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="DRAFT">{t("DRAFT")}</option><option value="PUBLISHED">{t("PUBLISHED")}</option><option value="CLOSED">{t("CLOSED")}</option><option value="ARCHIVED">{t("ARCHIVED")}</option></select></label>
+                <label className="form-label">{t("openAt")}<input className="form-input" type="datetime-local" value={form.opensAt ? form.opensAt.slice(0,16) : ""} onChange={(e) => setForm({ ...form, opensAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /></label>
+                <label className="form-label">{t("closeAt")}<input className="form-input" type="datetime-local" value={form.closesAt ? form.closesAt.slice(0,16) : ""} onChange={(e) => setForm({ ...form, closesAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /></label>
+                <label className="form-label">{t("maxResponses")}<input className="form-input" type="number" min={1} value={form.maxResponses ?? ""} onChange={(e) => setForm({ ...form, maxResponses: e.target.value ? Number(e.target.value) : null })} /></label>
+              </div>
+            </section>
+
+            <section className="form-card">
+              <div className="form-card-head"><h3>{t("publicLink")}</h3></div>
+              <div className="form-card-body">
+                <a href={shareUrl} target="_blank" rel="noreferrer" style={{ fontSize: 13, wordBreak: "break-all", color: "var(--accent-strong)" }}>{shareUrl}</a>
+                {form.status === "PUBLISHED" && form.accessMode === "PUBLIC" && (
+                  <div style={{ padding: 12, background: "#fff", borderRadius: 12, width: "fit-content" }}><QRCodeSVG value={shareUrl} size={132} includeMargin /></div>
+                )}
+              </div>
+            </section>
+
+            <section className="form-card">
+              <div className="form-card-head"><h3>{t("eventLinks")}</h3></div>
+              <div className="form-card-body">
+                {form.eventLinks.map((l, idx) => (
+                  <div key={`${l.eventId}-${idx}`} style={{ display: "grid", gap: 8 }}>
+                    <select className="form-select" value={l.eventId} onChange={(e) => { const next=[...form.eventLinks]; next[idx]={...next[idx], eventId: e.target.value}; setForm({...form, eventLinks: next}); }}>
+                      <option value="">{t("selectEvent")}</option>
+                      {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+                    </select>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <select className="form-select" value={l.kind} onChange={(e) => { const next=[...form.eventLinks]; next[idx]={...next[idx], kind: e.target.value}; setForm({...form, eventLinks: next}); }}>
+                        <option value="REGISTRATION">{t("REGISTRATION")}</option><option value="FEEDBACK">{t("FEEDBACK")}</option><option value="GENERAL">{t("GENERAL")}</option>
+                      </select>
+                      <button className="button button-secondary" type="button" onClick={() => setForm({ ...form, eventLinks: form.eventLinks.filter((_, i) => i !== idx) })}>{t("remove")}</button>
+                    </div>
+                  </div>
+                ))}
+                <button className="button button-secondary" type="button" onClick={() => setForm({ ...form, eventLinks: [...form.eventLinks, { eventId: events[0]?.id || "", kind: "GENERAL" }] })}>{t("addEvent")}</button>
+              </div>
+            </section>
+          </aside>
         </div>
       ) : (
-        <section className="card" style={{ padding: 16 }}>
-          <h2>{form.title || t("formTitle")}</h2>
-          {form.description && <p>{form.description}</p>}
-          {form.fields.filter((f) => !f.isArchived).map((f, i) => (
-            <div key={f.id || i} style={{ marginBottom: 16 }}>
-              <label><strong>{f.label || t("question")}{f.required ? " *" : ""}</strong></label>
-              {f.description && <div><small>{f.description}</small></div>}
-              {f.type === "SHORT_ANSWER" && <input className="input" disabled />}
-              {f.type === "PARAGRAPH" && <textarea className="input" disabled />}
-              {f.type === "EMAIL" && <input className="input" type="email" disabled />}
-              {f.type === "PHONE" && <input className="input" disabled />}
-              {f.type === "NUMBER" && <input className="input" type="number" disabled />}
-              {f.type === "DATE" && <input className="input" type="date" disabled />}
-              {f.type === "TIME" && <input className="input" type="time" disabled />}
-              {f.type === "FILE_UPLOAD" && <input className="input" type="file" disabled />}
-              {(f.type === "MULTIPLE_CHOICE" || f.type === "CHECKBOXES") && (f.options || []).map((o, oi) => <div key={oi}><label><input type={f.type === "CHECKBOXES" ? "checkbox" : "radio"} disabled /> {o}</label></div>)}
-              {f.type === "DROPDOWN" && <select className="input" disabled><option>{t("selectOption")}</option>{(f.options||[]).map((o, oi)=><option key={oi}>{o}</option>)}</select>}
+        <section className="form-card">
+          <div className="form-card-head"><h2>{t("previewMode")}</h2></div>
+          <div className="form-card-body">
+            <div className="public-form-card" style={{ boxShadow: "none" }}>
+              <div className="public-form-hero">
+                <p className="public-form-eyebrow">{t("previewEyebrow")}</p>
+                <h1 style={{ margin: 0 }}>{form.title || t("formTitle")}</h1>
+                {form.description && <p>{form.description}</p>}
+              </div>
+              <div className="public-form-body">
+                {form.fields.filter((f) => !f.isArchived).map((f, i) => (
+                  <div key={f.id || i} className="public-form-field">
+                    <label className="public-form-label">{f.label || t("question")}{f.required ? <span className="req"> *</span> : ""}</label>
+                    {f.description && <p className="public-form-help">{f.description}</p>}
+                    {f.type === "SHORT_ANSWER" && <input className="public-form-input" disabled />}
+                    {f.type === "PARAGRAPH" && <textarea className="public-form-textarea" disabled />}
+                    {f.type === "EMAIL" && <input className="public-form-input" type="email" disabled />}
+                    {f.type === "PHONE" && <input className="public-form-input" disabled />}
+                    {f.type === "NUMBER" && <input className="public-form-input" type="number" disabled />}
+                    {f.type === "DATE" && <input className="public-form-input" type="date" disabled />}
+                    {f.type === "TIME" && <input className="public-form-input" type="time" disabled />}
+                    {f.type === "FILE_UPLOAD" && <input className="public-form-input" type="file" disabled />}
+                    {(f.type === "MULTIPLE_CHOICE" || f.type === "CHECKBOXES") && <div className="public-form-choice-list">{(f.options || []).map((o, oi) => <label key={oi} className="public-form-choice"><input type={f.type === "CHECKBOXES" ? "checkbox" : "radio"} disabled /> <span>{o}</span></label>)}</div>}
+                    {f.type === "DROPDOWN" && <select className="public-form-select" disabled><option>{t("selectOption")}</option>{(f.options||[]).map((o, oi)=><option key={oi}>{o}</option>)}</select>}
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
+          </div>
         </section>
       )}
     </div>
