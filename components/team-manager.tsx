@@ -128,8 +128,8 @@ export function TeamManager({ initialMembers, committees }: { initialMembers: Ma
         ? current.map((member) => member.id === editingId ? result.member : member)
         : [...current, result.member]);
       resetForm();
-    } catch {
-      const errorMessage = t("saveError");
+    } catch (error) {
+      const errorMessage = error instanceof Error && error.message ? error.message : t("saveError");
       setMessage(errorMessage);
       showToast(errorMessage);
     } finally {

@@ -22,26 +22,38 @@ async function PATCHInternal(request: Request, context: RouteContext) {
     : null;
   const isMTC = parsed.data.isMTC || selectedCommittee?.key === "mtc";
   const { id } = await context.params;
-  const member = await prisma.teamMember.update({
-    where: { id },
-    data: {
-      name: parsed.data.name,
-      title: parsed.data.title,
-      titleAr: parsed.data.titleAr || null,
-      position: parsed.data.position,
-      isMTC,
-      committeeId: parsed.data.committeeId ?? null,
-      bio: parsed.data.bio || null,
-      bioAr: parsed.data.bioAr || null,
-      socialLinks: parsed.data.socialLinks ?? undefined,
-      photoUrl: parsed.data.photoUrl || null,
-      order: parsed.data.order,
-      visible: parsed.data.visible,
-      userId: parsed.data.userId || null,
-    },
-    include: { committee: { select: { id: true, key: true, name: true, nameAr: true } } },
-  }).catch(() => null);
-  if (!member) return NextResponse.json({ error: "Team entry not found." }, { status: 404 });
+  let member;
+  try {
+    member = await prisma.teamMember.update({
+      where: { id },
+      data: {
+        name: parsed.data.name,
+        title: parsed.data.title,
+        titleAr: parsed.data.titleAr || null,
+        position: parsed.data.position,
+        isMTC,
+        committeeId: parsed.data.committeeId ?? null,
+        bio: parsed.data.bio || null,
+        bioAr: parsed.data.bioAr || null,
+        socialLinks: parsed.data.socialLinks ?? undefined,
+        photoUrl: parsed.data.photoUrl || null,
+        order: parsed.data.order,
+        visible: parsed.data.visible,
+        userId: parsed.data.userId || null,
+      },
+      include: { committee: { select: { id: true, key: true, name: true, nameAr: true } } },
+    });
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
+    if (code === "P2025") return NextResponse.json({ error: "Team entry not found." }, { status: 404 });
+    if (code === "P2002") return NextResponse.json({ error: "This team member conflicts with an existing record. Check linked account or duplicate data." }, { status: 409 });
+    if (code === "P2003") return NextResponse.json({ error: "The selected committee or linked account is invalid." }, { status: 400 });
+    if (code === "P2021" || code === "P2022") {
+      console.error("[team.update] database schema mismatch", { code, message: error instanceof Error ? error.message : "unknown" });
+      return NextResponse.json({ error: "Team data is temporarily unavailable due to a database setup issue. Please contact an administrator." }, { status: 503 });
+    }
+    throw error;
+  }
   await writeAuditLog({ actorId: access.user.id, action: "team.update", targetType: "TeamMember", targetId: id });
   return NextResponse.json({ member });
 }
@@ -52,8 +64,14 @@ async function DELETEInternal(_request: Request, context: RouteContext) {
   const { id } = await context.params;
   try {
     await prisma.teamMember.delete({ where: { id } });
-  } catch {
-    return NextResponse.json({ error: "Team entry not found." }, { status: 404 });
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
+    if (code === "P2025") return NextResponse.json({ error: "Team entry not found." }, { status: 404 });
+    if (code === "P2021" || code === "P2022") {
+      console.error("[team.delete] database schema mismatch", { code, message: error instanceof Error ? error.message : "unknown" });
+      return NextResponse.json({ error: "Team data is temporarily unavailable due to a database setup issue. Please contact an administrator." }, { status: 503 });
+    }
+    throw error;
   }
   await writeAuditLog({ actorId: access.user.id, action: "team.delete", targetType: "TeamMember", targetId: id });
   return NextResponse.json({ ok: true });

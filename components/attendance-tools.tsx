@@ -77,6 +77,9 @@ function SessionManager({ sessions: initialSessions, committees, members, isAdmi
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [reopenSessionId, setReopenSessionId] = useState<string | null>(null);
+  const [reopenDurationMinutes, setReopenDurationMinutes] = useState(60);
+  const [reopenBusy, setReopenBusy] = useState(false);
   const [zoneValue, setZoneValue] = useState<ZoneCaptureValue>({ latitude: 30.0444, longitude: 31.2357, radiusMeters: 100, accuracy: null, placeName: null, saveAsZone: false, zoneName: null, zoneId: null });
 
   async function createSession(event: FormEvent<HTMLFormElement>) {
@@ -145,6 +148,52 @@ function SessionManager({ sessions: initialSessions, committees, members, isAdmi
     }
   }
 
+  function sessionStatus(session: AttendanceSessionView) {
+    const now = Date.now();
+    const start = new Date(session.startsAt).getTime();
+    const end = new Date(session.endsAt).getTime();
+    if (start > now) return "upcoming" as const;
+    if (end > now) return "active" as const;
+    return "expired" as const;
+  }
+
+  function localizeReopenError(message: string) {
+    const m = message.toLowerCase();
+    if (m.includes("already active")) return t("reopenAlreadyActive");
+    if (m.includes("cannot be reopened")) return t("reopenInvalid");
+    if (m.includes("not found")) return t("reopenNotFound");
+    if (m.includes("invalid reopen") || m.includes("closing time is invalid")) return t("reopenError");
+    return message || t("reopenError");
+  }
+
+  async function reopenSession(session: AttendanceSessionView) {
+    setReopenBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/admin/attendance/sessions/${session.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reopen", durationMinutes: reopenDurationMinutes }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(localizeReopenError(result.error ?? ""));
+      const updated = result.session as { endsAt: string; _count?: { records?: number } };
+      setSessions((current) => current.map((item) => item.id === session.id ? {
+        ...item,
+        endsAt: updated.endsAt ?? item.endsAt,
+        recordCount: updated._count?.records ?? item.recordCount,
+      } : item));
+      setReopenSessionId(null);
+      setMessage(t("reopenSuccess"));
+    } catch (error) {
+      const errorMessage = error instanceof Error && error.message ? error.message : t("reopenError");
+      setMessage(errorMessage);
+      showToast(errorMessage);
+    } finally {
+      setReopenBusy(false);
+    }
+  }
+
   return (
     <div className="attendance-layout">
       {isAdmin && <form className="team-edit-form attendance-create-form" onSubmit={createSession}>
@@ -173,12 +222,17 @@ function SessionManager({ sessions: initialSessions, committees, members, isAdmi
       </form>}
       <section className="team-edit-form attendance-session-list">
         <h2>{isAdmin ? t("sessions") : t("committeeSessions")}</h2>
-        {sessions.map((session) => <article className="attendance-session-card" key={session.id}>
+        {sessions.map((session) => {
+          const status = sessionStatus(session);
+          const reopeningThis = reopenSessionId === session.id;
+          const newEnd = new Date(Date.now() + reopenDurationMinutes * 60_000);
+          return <article className="attendance-session-card" key={session.id}>
           <div className="attendance-session-copy">
             <p className="eyebrow attendance-session-meta">{session.committee ? getCommitteeLabel(session.committee.name, locale as "en" | "ar") : t("allCommittees")} · {session.zone?.name ?? session.placeName ?? t("noZone")}</p>
             <h3 className="attendance-session-title">{session.title}</h3>
             <p className="attendance-session-dates">{new Date(session.startsAt).toLocaleString(locale)} – {new Date(session.endsAt).toLocaleString(locale)}</p>
             <div className="attendance-session-badges">
+              <span className={`compact-badge attendance-status-badge is-${status}`}>{status === "active" ? t("statusActive") : status === "upcoming" ? t("statusUpcoming") : t("statusExpired")}</span>
               <span className="compact-badge">{t("checkIns", { count: session.recordCount })}</span>
               <span className="compact-badge">{t("lateAfterShort", { minutes: session.lateAfterMinutes })}</span>
               <span className="compact-badge">{session.qrMode === "STATIC" ? t("static") : t("rotating")}</span>
@@ -186,14 +240,37 @@ function SessionManager({ sessions: initialSessions, committees, members, isAdmi
             <div className="attendance-session-actions">
               <LiveCheckIns sessionId={session.id} isAdmin={isAdmin} onRecordDeleted={() => setSessions((current) => current.map((s) => s.id === session.id ? { ...s, recordCount: Math.max(0, s.recordCount - 1) } : s))} />
               <button type="button" onClick={() => window.location.assign("/api/admin/attendance/export")}>{t("exportCsv")}</button>
+              {isAdmin && status === "expired" && <button type="button" className="button button-secondary" onClick={() => { setReopenSessionId(session.id); setReopenDurationMinutes(60); setMessage(""); }}>{t("reopenSession")}</button>}
               {isAdmin && <button type="button" className="danger-button" disabled={deletingSessionId === session.id} onClick={() => void deleteSession(session)}>{deletingSessionId === session.id ? t("deleting") : t("deleteSession")}</button>}
             </div>
+            {isAdmin && reopeningThis && (
+              <div className="reopen-session-dialog" role="dialog" aria-modal="false" aria-label={t("reopenTitle")}>
+                <h4>{t("reopenTitle")}</h4>
+                <p className="reopen-session-description">{t("reopenDescription")}</p>
+                <label className="reopen-session-field">
+                  <span>{t("reopenDuration")}</span>
+                  <div className="reopen-session-presets">
+                    {[30, 60, 120].map((mins) => (
+                      <button key={mins} type="button" className={`button button-secondary${reopenDurationMinutes === mins ? " is-selected" : ""}`} aria-pressed={reopenDurationMinutes === mins} onClick={() => setReopenDurationMinutes(mins)}>
+                        {mins === 30 ? t("reopenPreset30") : mins === 60 ? t("reopenPreset60") : t("reopenPreset120")}
+                      </button>
+                    ))}
+                  </div>
+                </label>
+                <p className="reopen-session-new-end">{t("reopenNewEnd", { time: newEnd.toLocaleString(locale) })}</p>
+                <div className="form-actions">
+                  <button type="button" className="button button-primary" disabled={reopenBusy} onClick={() => void reopenSession(session)}>{reopenBusy ? t("reopening") : t("reopenConfirm")}</button>
+                  <button type="button" className="button button-secondary" disabled={reopenBusy} onClick={() => setReopenSessionId(null)}>{t("cancel")}</button>
+                </div>
+              </div>
+            )}
           </div>
           <div className="attendance-session-tools">
             {isAdmin && <AttendanceQr session={session} />}
             {isAdmin && <ManualAttendance session={session} members={members} />}
           </div>
-        </article>)}
+        </article>;
+        })}
         {!sessions.length && <p className="empty-note">{t("emptySessions")}</p>}
       </section>
     </div>
@@ -329,7 +406,7 @@ function AttendanceQr({ session }: { session: AttendanceSessionView }) {
     void refresh();
     const timer = window.setInterval(() => { if (session.qrMode === "ROTATING") void refresh(); }, 20_000);
     return () => window.clearInterval(timer);
-  }, [session.id, session.qrMode]);
+  }, [session.id, session.qrMode, session.endsAt]);
 
   async function toggleFullscreen() {
     try {
@@ -349,6 +426,16 @@ function AttendanceQr({ session }: { session: AttendanceSessionView }) {
       <div className="form-actions"><button type="button" className="button button-secondary" onClick={() => void refresh()}>{t("refresh")}</button><button type="button" className="button button-secondary" onClick={() => void toggleFullscreen()}>{t("fullScreen")}</button></div>
     </div>
   );
+}
+
+function localizeAttendanceError(message: string, t: (key: string) => string) {
+  const m = message.toLowerCase();
+  if (m.includes("already checked in")) return t("alreadyCheckedIn");
+  if (m.includes("invalid or has expired")) return t("invalidQr");
+  if (m.includes("session is not open") || m.includes("not open for attendance")) return t("sessionNotOpen");
+  if (m.includes("not eligible to check in")) return t("notEligible");
+  if (m.includes("away from the allowed area") || m.includes("outside")) return t("outsideArea");
+  return message;
 }
 
 async function acquireAttendanceBestPosition(onUpdate: (accuracy: number) => void): Promise<GeolocationPosition> {
@@ -392,51 +479,90 @@ function MemberAttendance({ records, attendanceRate }: { records: AttendanceReco
   const locale = useLocale();
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [scanSuccess, setScanSuccess] = useState(false);
+  const [scannerResetKey, setScannerResetKey] = useState(0);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
   const submittingRef = useRef(false);
   const mountedRef = useRef(true);
+  const resetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      if (resetTimerRef.current != null) window.clearTimeout(resetTimerRef.current);
+    };
   }, []);
 
+  function clearResetTimer() {
+    if (resetTimerRef.current != null) {
+      window.clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    }
+  }
+
+  function resetForNextScan(delayMs = 2600) {
+    clearResetTimer();
+    resetTimerRef.current = window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      setScanSuccess(false);
+      setBusy(false);
+      setMessage("");
+      setSuccess(false);
+      setGpsAccuracy(null);
+      submittingRef.current = false;
+    }, delayMs);
+  }
+
   async function stopScanner() {
+    clearResetTimer();
     setScanning(false);
+    setBusy(false);
+    setScanSuccess(false);
+    setGpsAccuracy(null);
+    submittingRef.current = false;
   }
 
   async function submitCheckIn(token: string) {
     if (submittingRef.current) return;
     submittingRef.current = true;
+    clearResetTimer();
     setBusy(true);
+    setScanSuccess(false);
     setSuccess(false);
     setGpsAccuracy(null);
     setMessage(t("locationGetting"));
-    await stopScanner();
     if (typeof window !== "undefined" && !window.isSecureContext) {
-      setMessage("Location and camera require a secure connection (HTTPS).");
+      setMessage(t("cameraInsecure"));
       setBusy(false);
       submittingRef.current = false;
+      setScannerResetKey((k) => k + 1);
       return;
     }
     if (!("geolocation" in navigator)) {
       setMessage(t("locationUnavailable"));
       setBusy(false);
       submittingRef.current = false;
+      setScannerResetKey((k) => k + 1);
       return;
     }
     try {
       const position = await acquireAttendanceBestPosition((accuracy) => {
+        if (!mountedRef.current) return;
         setGpsAccuracy(accuracy);
-        setMessage(`Getting GPS fix… current accuracy ±${Math.round(accuracy)} m`);
+        setMessage(`±${Math.round(accuracy)} m`);
       });
+      if (!mountedRef.current) return;
       setGpsAccuracy(position.coords.accuracy);
       if (position.coords.accuracy > 75) {
-        setMessage(`GPS accuracy is ±${Math.round(position.coords.accuracy)} m, which is not reliable enough yet. Move to an open area and retry.`);
+        setMessage(`±${Math.round(position.coords.accuracy)} m`);
+        setSuccess(false);
         setBusy(false);
         submittingRef.current = false;
+        setScannerResetKey((k) => k + 1);
+        showToast(t("locationFailed"));
         return;
       }
       let deviceId = localStorage.getItem("mt-attendance-device");
@@ -452,36 +578,47 @@ function MemberAttendance({ records, attendanceRate }: { records: AttendanceReco
           accuracy: position.coords.accuracy, timestamp: position.timestamp, deviceId,
         }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Check-in was not accepted.");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? t("checkinFailed"));
+      if (!mountedRef.current) return;
       setSuccess(true);
-      setMessage(t("confirmed", { status: result.record.status === "PRESENT" ? t("present") : result.record.status === "LATE" ? t("late") : result.record.status.toLowerCase() }));
+      setScanSuccess(true);
+      const statusLabel = result.record?.status === "PRESENT" ? t("present") : result.record?.status === "LATE" ? t("late") : String(result.record?.status ?? "").toLowerCase();
+      setMessage(t("confirmed", { status: statusLabel }));
+      setBusy(false);
+      submittingRef.current = false;
+      resetForNextScan(2600);
     } catch (error) {
+      if (!mountedRef.current) return;
       setSuccess(false);
+      setScanSuccess(false);
       const geolocationError = error as GeolocationPositionError;
       if (typeof geolocationError?.code === "number" && geolocationError.code > 0) {
         const errorMessage = geolocationError.code === geolocationError.PERMISSION_DENIED
-          ? "Location permission was denied. Enable location access for this site and try again."
+          ? t("locationDenied")
           : geolocationError.code === geolocationError.POSITION_UNAVAILABLE
-            ? "Your device could not determine a reliable location. Move to an open area and try again."
-            : "Getting your location took too long. Move to an open area and try again.";
+            ? t("locationFailed")
+            : t("locationFailed");
         setMessage(errorMessage);
         showToast(errorMessage);
       } else {
-        const errorMessage = error instanceof Error && error.message ? error.message : t("checkinFailed");
+        const errorMessage = error instanceof Error && error.message ? localizeAttendanceError(error.message, t) : t("checkinFailed");
         setMessage(errorMessage);
         showToast(errorMessage);
       }
-    } finally {
       setBusy(false);
       submittingRef.current = false;
+      setScannerResetKey((k) => k + 1);
     }
   }
 
   function startScanner() {
     if (busy) return;
+    clearResetTimer();
     setMessage("");
     setSuccess(false);
+    setScanSuccess(false);
+    setGpsAccuracy(null);
     setScanning(true);
   }
 
@@ -491,15 +628,21 @@ function MemberAttendance({ records, attendanceRate }: { records: AttendanceReco
         <div className="attendance-rate"><strong>{attendanceRate}%</strong><span>{t("yourAttendance")}</span></div>
         <h2>{t("scan")}</h2>
         <p>{t("scanHint")}</p>
-        <div className="attendance-qr-reader" style={{ minHeight: 280 }}>
+        <div className="attendance-qr-reader" style={{ minHeight: 320 }}>
           {scanning && (
             <QrScannerView
+              key={scannerResetKey}
               active={scanning}
               busy={busy}
+              success={scanSuccess}
               onDecode={(value) => { void submitCheckIn(value); }}
-              onError={(msg) => { if (mountedRef.current) { setScanning(false); setMessage(msg); setSuccess(false); showToast(msg); } }}
+              onError={(msg) => { if (mountedRef.current) { setMessage(msg); setSuccess(false); setScanSuccess(false); showToast(msg); } }}
               labels={{
                 starting: t("cameraStarting"),
+                searching: t("cameraSearching"),
+                holdStill: t("cameraHoldStill"),
+                verifying: t("cameraVerifying"),
+                success: t("attendanceRecorded"),
                 noRearCamera: t("noRearCamera"),
                 insecure: t("cameraInsecure"),
                 unsupported: t("cameraUnsupported"),
@@ -511,8 +654,8 @@ function MemberAttendance({ records, attendanceRate }: { records: AttendanceReco
           )}
         </div>
         {!scanning && <button className="button button-primary" type="button" onClick={startScanner} disabled={busy}>{busy ? t("checkingIn") : t("cameraScan")}</button>}
-        {scanning && !busy && <button className="button button-secondary" type="button" onClick={() => void stopScanner()}>{t("cancel")}</button>}
-        {gpsAccuracy != null && busy && <p className="form-message" role="status">Current GPS accuracy: ±{Math.round(gpsAccuracy)} m</p>}
+        {scanning && !busy && !scanSuccess && <button className="button button-secondary" type="button" onClick={() => void stopScanner()}>{t("cancel")}</button>}
+        {gpsAccuracy != null && busy && <p className="form-message" role="status">±{Math.round(gpsAccuracy)} m</p>}
         {message && <p className={success ? "form-message" : "form-error"} role="status">{message}</p>}
         <p className="empty-note">{t("cameraHelp")}</p>
       </section>

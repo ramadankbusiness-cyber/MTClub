@@ -29,24 +29,36 @@ async function POSTInternal(request: Request) {
     ? await prisma.committee.findUnique({ where: { id: parsed.data.committeeId }, select: { key: true } })
     : null;
   const isMTC = parsed.data.isMTC || selectedCommittee?.key === "mtc";
-  const member = await prisma.teamMember.create({
-    data: {
-      name: parsed.data.name,
-      title: parsed.data.title,
-      titleAr: parsed.data.titleAr || null,
-      position: parsed.data.position,
-      isMTC,
-      committeeId: parsed.data.committeeId ?? null,
-      bio: parsed.data.bio || null,
-      bioAr: parsed.data.bioAr || null,
-      socialLinks: parsed.data.socialLinks ?? undefined,
-      photoUrl: parsed.data.photoUrl || null,
-      order: parsed.data.order ?? (await prisma.teamMember.count({ where: { isMTC, committeeId: parsed.data.committeeId ?? null } })),
-      visible: parsed.data.visible ?? true,
-      userId: parsed.data.userId || null,
-    },
-    include: { committee: { select: { id: true, key: true, name: true, nameAr: true } } },
-  });
+  let member;
+  try {
+    member = await prisma.teamMember.create({
+      data: {
+        name: parsed.data.name,
+        title: parsed.data.title,
+        titleAr: parsed.data.titleAr || null,
+        position: parsed.data.position,
+        isMTC,
+        committeeId: parsed.data.committeeId ?? null,
+        bio: parsed.data.bio || null,
+        bioAr: parsed.data.bioAr || null,
+        socialLinks: parsed.data.socialLinks ?? undefined,
+        photoUrl: parsed.data.photoUrl || null,
+        order: parsed.data.order ?? (await prisma.teamMember.count({ where: { isMTC, committeeId: parsed.data.committeeId ?? null } })),
+        visible: parsed.data.visible ?? true,
+        userId: parsed.data.userId || null,
+      },
+      include: { committee: { select: { id: true, key: true, name: true, nameAr: true } } },
+    });
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
+    if (code === "P2002") return NextResponse.json({ error: "This team member conflicts with an existing record. Check linked account or duplicate data." }, { status: 409 });
+    if (code === "P2003") return NextResponse.json({ error: "The selected committee or linked account is invalid." }, { status: 400 });
+    if (code === "P2021" || code === "P2022") {
+      console.error("[team.create] database schema mismatch", { code, message: error instanceof Error ? error.message : "unknown" });
+      return NextResponse.json({ error: "Team data is temporarily unavailable due to a database setup issue. Please contact an administrator." }, { status: 503 });
+    }
+    throw error;
+  }
   await writeAuditLog({ actorId: access.user.id, action: "team.create", targetType: "TeamMember", targetId: member.id });
   return NextResponse.json({ member }, { status: 201 });
 }

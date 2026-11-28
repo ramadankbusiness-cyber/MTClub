@@ -28,31 +28,37 @@ export default async function TeamPage() {
   let members: ManagedTeamMember[] = [];
   let committees: { id: string; key: string; name: string; nameAr: string }[] = [];
   if (process.env.DATABASE_URL) {
-    const [databaseMembers, databaseCommittees] = await Promise.all([
-      prisma.teamMember.findMany({
-        where: isAdmin ? {} : { visible: true },
-        include: { committee: { select: { id: true, key: true, name: true, nameAr: true, type: true } } },
-        orderBy: [{ isMTC: "desc" }, { order: "asc" }, { name: "asc" }],
-      }),
-      listClubCommittees(null, { includeMTC: isAdmin }),
-    ]);
-    members = databaseMembers.map((member) => {
-      const links = member.socialLinks && typeof member.socialLinks === "object" && !Array.isArray(member.socialLinks)
-        ? member.socialLinks as Record<string, unknown>
-        : null;
-      return {
-        ...member,
-        position: member.position as "HEAD" | "VICE" | "LEADER",
-        isMTC: member.isMTC || member.committee?.key === "mtc",
-        committeeId: member.committeeId,
-        socialLinks: links ? {
-          website: typeof links.website === "string" ? links.website : undefined,
-          linkedin: typeof links.linkedin === "string" ? links.linkedin : undefined,
-          instagram: typeof links.instagram === "string" ? links.instagram : undefined,
-        } : null,
-      };
-    });
-    committees = databaseCommittees;
+    try {
+      const [databaseMembers, databaseCommittees] = await Promise.all([
+        prisma.teamMember.findMany({
+          where: isAdmin ? {} : { visible: true },
+          include: { committee: { select: { id: true, key: true, name: true, nameAr: true, type: true } } },
+          orderBy: [{ isMTC: "desc" }, { order: "asc" }, { name: "asc" }],
+        }),
+        listClubCommittees(null, { includeMTC: isAdmin }),
+      ]);
+      members = databaseMembers.map((member) => {
+        const links = member.socialLinks && typeof member.socialLinks === "object" && !Array.isArray(member.socialLinks)
+          ? member.socialLinks as Record<string, unknown>
+          : null;
+        return {
+          ...member,
+          position: member.position as "HEAD" | "VICE" | "LEADER",
+          isMTC: member.isMTC || member.committee?.key === "mtc",
+          committeeId: member.committeeId,
+          socialLinks: links ? {
+            website: typeof links.website === "string" ? links.website : undefined,
+            linkedin: typeof links.linkedin === "string" ? links.linkedin : undefined,
+            instagram: typeof links.instagram === "string" ? links.instagram : undefined,
+          } : null,
+        };
+      });
+      committees = databaseCommittees;
+    } catch (error) {
+      console.error("[team/page] Failed to load team data", error instanceof Error ? error.message : error);
+      members = [];
+      committees = [];
+    }
   }
   const staticFallback = !process.env.DATABASE_URL
     ? fallbackTeam.map((member, index) => ({
