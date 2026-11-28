@@ -22,6 +22,9 @@ export default async function AdminFormsPage({ params }: Props) {
     ? { OR: [{ createdById: access.user.id }, { eventLinks: { some: { event: { committeeId: access.user.committeeId ?? "__none__" } } } }] }
     : {};
   const forms = await prisma.form.findMany({ where, include: FORM_INCLUDE_MANAGE, orderBy: { updatedAt: "desc" }, take: 100 });
+  const canCreate = ["ADMIN", "LEADER"].includes(access.user.role);
+  const canUpdate = ["ADMIN", "LEADER"].includes(access.user.role);
+  const canDelete = access.user.role === "ADMIN";
   return (
     <section className="page-section">
       <div className="container">
@@ -30,7 +33,13 @@ export default async function AdminFormsPage({ params }: Props) {
           <h1>{t("title")}</h1>
           <p>{t("lead")}</p>
         </div>
-        <AdminFormManager initialForms={JSON.parse(JSON.stringify(forms))} locale={locale} />
+        <AdminFormManager
+          initialForms={JSON.parse(JSON.stringify(forms))}
+          locale={locale}
+          canCreate={canCreate}
+          canUpdate={canUpdate}
+          canDelete={canDelete}
+        />
       </div>
     </section>
   );

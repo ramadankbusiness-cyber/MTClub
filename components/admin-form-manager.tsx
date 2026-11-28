@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "@/i18n/navigation";
@@ -12,7 +12,19 @@ type FormRow = {
 
 const TEMPLATES = ["event-registration","member-application","event-feedback","attendance-confirmation","committee-application"];
 
-export function AdminFormManager({ initialForms, locale }: { initialForms: FormRow[]; locale: string }) {
+export function AdminFormManager({
+  initialForms,
+  locale,
+  canCreate = true,
+  canUpdate = true,
+  canDelete = false,
+}: {
+  initialForms: FormRow[];
+  locale: string;
+  canCreate?: boolean;
+  canUpdate?: boolean;
+  canDelete?: boolean;
+}) {
   const t = useTranslations("site.admin.forms");
   const router = useRouter();
   const [forms, setForms] = useState<FormRow[]>(initialForms);
@@ -109,12 +121,18 @@ export function AdminFormManager({ initialForms, locale }: { initialForms: FormR
 
   return (
     <div className="admin-forms">
-      <div className="admin-form-toolbar" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
-        <button className="button button-primary" type="button" onClick={createBlank} disabled={busy === "create"}>{busy === "create" ? t("saving") : t("create")}</button>
-        <select className="input" aria-label={t("templates")} defaultValue="" onChange={(e) => { if (e.target.value) { void createFromTemplate(e.target.value); e.target.value = ""; } }}>
-          <option value="">{t("createFromTemplate")}</option>
-          {TEMPLATES.map((k) => <option key={k} value={k}>{k}</option>)}
-        </select>
+      <div className="admin-form-toolbar" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+        {canCreate && (
+          <button className="button button-primary" type="button" onClick={createBlank} disabled={busy === "create"} data-testid="create-form-btn">
+            {busy === "create" ? t("saving") : t("create")}
+          </button>
+        )}
+        {canCreate && (
+          <select className="input" aria-label={t("templates")} defaultValue="" onChange={(e) => { if (e.target.value) { void createFromTemplate(e.target.value); e.target.value = ""; } }}>
+            <option value="">{t("createFromTemplate")}</option>
+            {TEMPLATES.map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+        )}
         <input className="input" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {message && <p className="form-error" role="alert">{message}</p>}
@@ -122,7 +140,20 @@ export function AdminFormManager({ initialForms, locale }: { initialForms: FormR
         <table className="admin-table">
           <thead><tr><th>{t("name")}</th><th>{t("status")}</th><th>{t("access")}</th><th>{t("responses")}</th><th>{t("updated")}</th><th>{t("actions")}</th></tr></thead>
           <tbody>
-            {filtered.length === 0 ? <tr><td colSpan={6}>{t("noForms")}</td></tr> : filtered.map((f) => (
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={6}>
+                  <div style={{ padding: "24px 8px", textAlign: "center" }}>
+                    <p style={{ marginBottom: canCreate ? 12 : 0 }}>{t("noForms")}</p>
+                    {canCreate && (
+                      <button className="button button-primary" type="button" onClick={createBlank} disabled={busy === "create"} data-testid="create-form-empty-btn">
+                        {busy === "create" ? t("saving") : t("create")}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ) : filtered.map((f) => (
               <tr key={f.id}>
                 <td><Link href={`/admin/forms/${f.id}`}>{f.title}</Link></td>
                 <td>{statusLabel(f.status)}</td>
@@ -130,14 +161,14 @@ export function AdminFormManager({ initialForms, locale }: { initialForms: FormR
                 <td>{f._count?.submissions ?? 0}</td>
                 <td>{new Date(f.updatedAt).toLocaleString()}</td>
                 <td style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <Link className="button button-secondary" href={`/admin/forms/${f.id}`}>{t("edit")}</Link>
+                  {canUpdate && <Link className="button button-secondary" href={`/admin/forms/${f.id}`}>{t("edit")}</Link>}
                   <Link className="button button-secondary" href={`/admin/forms/${f.id}/responses`}>{t("responses")}</Link>
                   <Link className="button button-secondary" href={`/forms/${f.publicSlug}`} target="_blank">{t("preview")}</Link>
-                  <button className="button button-secondary" type="button" onClick={() => void duplicate(f.id)} disabled={busy===`dup:${f.id}`}>{t("duplicate")}</button>
-                  {f.status !== "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("publish")}</button>}
-                  {f.status === "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "CLOSED")} disabled={busy===`status:${f.id}`}>{t("close")}</button>}
-                  {f.status === "CLOSED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("reopen")}</button>}
-                  <button className="button button-secondary" type="button" onClick={() => void remove(f.id)} disabled={busy===`del:${f.id}`}>{t("delete")}</button>
+                  {canCreate && <button className="button button-secondary" type="button" onClick={() => void duplicate(f.id)} disabled={busy===`dup:${f.id}`}>{t("duplicate")}</button>}
+                  {canUpdate && f.status !== "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("publish")}</button>}
+                  {canUpdate && f.status === "PUBLISHED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "CLOSED")} disabled={busy===`status:${f.id}`}>{t("close")}</button>}
+                  {canUpdate && f.status === "CLOSED" && <button className="button button-secondary" type="button" onClick={() => void quickStatus(f.id, "PUBLISHED")} disabled={busy===`status:${f.id}`}>{t("reopen")}</button>}
+                  {canDelete && <button className="button button-secondary" type="button" onClick={() => void remove(f.id)} disabled={busy===`del:${f.id}`}>{t("delete")}</button>}
                 </td>
               </tr>
             ))}
