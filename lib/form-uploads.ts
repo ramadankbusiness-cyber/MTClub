@@ -101,7 +101,7 @@ export async function registerAndStoreFormUpload(params: {
 export async function verifyAndConsumePendingFormUpload(token: string, formId: string, fieldId: string) {
   const verified = verifyFormUploadToken(token, formId, fieldId, { consume: false });
   if (!verified) return null;
-  const jti = (verified as any).jti as string | undefined;
+  const jti = verified.jti;
   if (!jti) return null;
   const now = new Date();
   const record = await prisma.formUpload.findUnique({ where: { tokenJti: jti } });

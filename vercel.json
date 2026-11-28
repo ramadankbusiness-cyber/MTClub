@@ -1,3 +1,13 @@
 {
-  "buildCommand": "npm run build"
+  "buildCommand": "npm run build",
+  "crons": [
+    {
+      "path": "/api/cron/birthdays",
+      "schedule": "0 22 * * *"
+    },
+    {
+      "path": "/api/cron/form-uploads",
+      "schedule": "30 3 * * *"
+    }
+  ]
 }
