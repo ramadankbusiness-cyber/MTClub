@@ -18,11 +18,11 @@ export default async function AdminFormResponsesPage({ params }: Props) {
   if (!form) notFound();
   if (!canViewFormResponses(form as unknown as Parameters<typeof canViewFormResponses>[0], access.user)) redirect("/forbidden");
   return (
-    <section className="page-section forms-landing-page">
-      <div className="container">
+    <main id="main-content" className="inner-page">
+      <section className="content-section page-intro">
         <SectionHeading eyebrow={t("responsesTitle")} title={form.title} lead={`${t("totalResponses")}: ${form._count.submissions}`} />
         <AdminFormResponses formId={form.id} />
-      </div>
-    </section>
+      </section>
+    </main>
   );
 }

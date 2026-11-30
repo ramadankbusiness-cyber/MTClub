@@ -28,8 +28,8 @@ export default async function AdminFormsPage({ params }: Props) {
   const canUpdate = ["ADMIN", "LEADER"].includes(access.user.role);
   const canDelete = access.user.role === "ADMIN";
   return (
-    <section className="page-section forms-landing-page">
-      <div className="container">
+    <main id="main-content" className="inner-page">
+      <section className="content-section page-intro">
         <SectionHeading eyebrow={t("heroEyebrow")} title={t("heroTitle")} lead={t("heroDescription")} />
         <AdminFormManager
           initialForms={JSON.parse(JSON.stringify(forms))}
@@ -38,7 +38,7 @@ export default async function AdminFormsPage({ params }: Props) {
           canUpdate={canUpdate}
           canDelete={canDelete}
         />
-      </div>
-    </section>
+      </section>
+    </main>
   );
 }

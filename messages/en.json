@@ -908,6 +908,9 @@
       "forms": {
         "title": "Forms",
         "lead": "Create and manage Google Forms-style forms, templates, and responses.",
+        "heroEyebrow": "FORMS",
+        "heroTitle": "Create something amazing.",
+        "heroDescription": "Create, customize, and manage forms — from registrations and surveys to feedback and applications. Everything you need, in one place.",
         "create": "Create form",
         "createFromTemplate": "Create from template",
         "templates": "Templates",

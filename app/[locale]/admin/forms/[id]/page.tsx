@@ -26,11 +26,11 @@ export default async function AdminFormEditPage({ params }: Props) {
   });
 
   return (
-    <section className="page-section forms-landing-page">
-      <div className="container">
+    <main id="main-content" className="inner-page">
+      <section className="content-section page-intro">
         <SectionHeading eyebrow={t("builderTitle")} title={form.title} />
         <AdminFormBuilder initialForm={JSON.parse(JSON.stringify(form))} events={JSON.parse(JSON.stringify(events))} />
-      </div>
-    </section>
+      </section>
+    </main>
   );
 }
