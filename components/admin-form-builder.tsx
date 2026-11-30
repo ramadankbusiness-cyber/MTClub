@@ -172,6 +172,7 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
                       <span className="form-question-num">#{idx + 1}</span>
                       <strong style={{ fontSize: 14 }}>{field.label || t("question")}</strong>
                       <span className="form-question-type">{TYPE_LABELS[field.type] || field.type}</span>
+                      {field.required && <span className="forms-required-badge">{t("required")}</span>}
                     </div>
                     <div className="form-question-body">
                       <div className="form-field-grid">

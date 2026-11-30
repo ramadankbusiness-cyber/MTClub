@@ -43,11 +43,13 @@ export function AdminFormResponses({ formId }: { formId: string }) {
 
   return (
     <div className="forms-shell">
-      <div className="forms-panel">
-        <div className="forms-panel-head">
+      <div className="forms-panel forms-panel--premium">
+        <div className="forms-panel-head forms-panel-head--premium">
           <div className="forms-toolbar" style={{ flex: 1 }}>
-            <button className={`button ${tab === "summary" ? "button-primary" : "button-secondary"}`} type="button" onClick={() => setTab("summary")}>{t("responseSummary")}</button>
-            <button className={`button ${tab === "individual" ? "button-primary" : "button-secondary"}`} type="button" onClick={() => setTab("individual")}>{t("individual")}</button>
+            <div className="forms-segmented" role="tablist" aria-label={t("responsesTitle")}>
+              <button className={`button ${tab === "summary" ? "button-primary" : "button-secondary"}`} type="button" role="tab" aria-selected={tab === "summary"} onClick={() => setTab("summary")}>{t("responseSummary")}</button>
+              <button className={`button ${tab === "individual" ? "button-primary" : "button-secondary"}`} type="button" role="tab" aria-selected={tab === "individual"} onClick={() => setTab("individual")}>{t("individual")}</button>
+            </div>
             <input className="input forms-toolbar-search" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
             <button className="button button-secondary" type="button" onClick={() => void load()}>{t("search")}</button>
           </div>
