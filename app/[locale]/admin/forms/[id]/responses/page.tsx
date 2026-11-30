@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guards";
 import { canViewFormResponses } from "@/lib/forms";
 import { AdminFormResponses } from "@/components/admin-form-responses";
+import { SectionHeading } from "@/components/section-heading";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ locale: string; id: string }> };
@@ -17,13 +18,9 @@ export default async function AdminFormResponsesPage({ params }: Props) {
   if (!form) notFound();
   if (!canViewFormResponses(form as unknown as Parameters<typeof canViewFormResponses>[0], access.user)) redirect("/forbidden");
   return (
-    <section className="page-section">
+    <section className="page-section forms-landing-page">
       <div className="container">
-        <div className="section-head">
-          <p className="section-eyebrow">{t("responsesTitle")}</p>
-          <h1>{form.title}</h1>
-          <p>{t("totalResponses")}: {form._count.submissions}</p>
-        </div>
+        <SectionHeading eyebrow={t("responsesTitle")} title={form.title} lead={`${t("totalResponses")}: ${form._count.submissions}`} />
         <AdminFormResponses formId={form.id} />
       </div>
     </section>

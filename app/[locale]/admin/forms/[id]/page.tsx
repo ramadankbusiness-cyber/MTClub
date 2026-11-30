@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guards";
 import { canManageForm, FORM_INCLUDE_MANAGE } from "@/lib/forms";
 import { AdminFormBuilder } from "@/components/admin-form-builder";
+import { SectionHeading } from "@/components/section-heading";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ locale: string; id: string }> };
@@ -25,12 +26,9 @@ export default async function AdminFormEditPage({ params }: Props) {
   });
 
   return (
-    <section className="page-section">
+    <section className="page-section forms-landing-page">
       <div className="container">
-        <div className="section-head">
-          <p className="section-eyebrow">{t("builderTitle")}</p>
-          <h1>{form.title}</h1>
-        </div>
+        <SectionHeading eyebrow={t("builderTitle")} title={form.title} />
         <AdminFormBuilder initialForm={JSON.parse(JSON.stringify(form))} events={JSON.parse(JSON.stringify(events))} />
       </div>
     </section>

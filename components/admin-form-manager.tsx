@@ -141,47 +141,24 @@ export function AdminFormManager({
   function statusLabel(s: string) { return t(s as never) || s; }
 
   return (
-    <div className="forms-shell forms-shell--redesign">
-      <div className="forms-admin-toolbar">
-        <div className="forms-admin-toolbar-left">
-          <p className="forms-admin-eyebrow">MT Club</p>
-          <h2 className="forms-admin-title">{t("title")}</h2>
-          <p className="forms-admin-lead">{t("lead")}</p>
-        </div>
-        <div className="forms-admin-toolbar-right">
-          {canCreate && (
-            <div className="forms-template-picker">
-              <select className="input" aria-label={t("templates")} defaultValue="" onChange={(e) => { if (e.target.value) void createFromTemplate(e.target.value); }}>
-                <option value="">{t("createFromTemplate")}</option>
-                {TEMPLATES.map((k) => <option key={k} value={k}>{k}</option>)}
-              </select>
-            </div>
-          )}
-          {canCreate && (
-            <button className="button button-primary forms-create-btn" type="button" onClick={createBlank} disabled={busy === "create"} data-testid="create-form-btn">
-              <span aria-hidden="true" className="forms-create-btn-icon">+</span>
-              {busy === "create" ? t("saving") : t("create")}
-            </button>
-          )}
-        </div>
+    <div className="forms-shell">
+      <div className="forms-kpi-row">
+        <div className="forms-kpi"><span className="forms-kpi-label">{t("all")}</span><strong className="forms-kpi-value">{stats.total}</strong></div>
+        <div className="forms-kpi"><span className="forms-kpi-label">{t("PUBLISHED")}</span><strong className="forms-kpi-value">{stats.published}</strong></div>
+        <div className="forms-kpi"><span className="forms-kpi-label">{t("DRAFT")}</span><strong className="forms-kpi-value">{stats.draft}</strong></div>
+        <div className="forms-kpi"><span className="forms-kpi-label">{t("CLOSED")}</span><strong className="forms-kpi-value">{stats.closed}</strong></div>
+        <div className="forms-kpi"><span className="forms-kpi-label">{t("responses")}</span><strong className="forms-kpi-value">{stats.responses}</strong></div>
       </div>
 
-      <div className="forms-kpi-row forms-kpi-row--premium">
-        <div className="forms-kpi"><div className="forms-kpi-label">{t("all")}</div><div className="forms-kpi-value">{stats.total}</div></div>
-        <div className="forms-kpi"><div className="forms-kpi-label">{t("PUBLISHED")}</div><div className="forms-kpi-value">{stats.published}</div></div>
-        <div className="forms-kpi"><div className="forms-kpi-label">{t("DRAFT")}</div><div className="forms-kpi-value">{stats.draft}</div></div>
-        <div className="forms-kpi"><div className="forms-kpi-label">{t("CLOSED")}</div><div className="forms-kpi-value">{stats.closed}</div></div>
-        <div className="forms-kpi"><div className="forms-kpi-label">{t("responses")}</div><div className="forms-kpi-value">{stats.responses}</div></div>
-      </div>
-
-      <div className="forms-panel forms-panel--premium">
-        <div className="forms-panel-head forms-panel-head--premium">
-          <div className="forms-panel-head-copy">
-            <h3 className="forms-panel-title">{t("all")}</h3>
-            <p className="forms-panel-subtitle">{filtered.length} / {forms.length}</p>
+      <div className="forms-workspace">
+        <div className="forms-workspace-head">
+          <div className="forms-workspace-head-copy">
+            <p className="eyebrow">{t("all")}</p>
+            <h2 className="forms-workspace-title">{filtered.length} <span className="forms-workspace-title-muted">/ {forms.length}</span></h2>
           </div>
           <div className="forms-toolbar">
-            <div className="forms-filter">
+            <label className="forms-filter">
+              <span className="sr-only">{t("status")}</span>
               <select className="input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} aria-label={t("status")}>
                 <option value="ALL">{t("all")}</option>
                 <option value="PUBLISHED">{t("PUBLISHED")}</option>
@@ -189,20 +166,34 @@ export function AdminFormManager({
                 <option value="CLOSED">{t("CLOSED")}</option>
                 <option value="ARCHIVED">{t("ARCHIVED")}</option>
               </select>
-            </div>
+            </label>
             <input className="input forms-toolbar-search" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            {canCreate && (
+              <div className="forms-template-picker">
+                <select className="input" aria-label={t("templates")} defaultValue="" onChange={(e) => { if (e.target.value) { void createFromTemplate(e.target.value); e.target.value = ""; } }}>
+                  <option value="">{t("createFromTemplate")}</option>
+                  {TEMPLATES.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </div>
+            )}
+            {canCreate && (
+              <button className="button button-primary forms-create-btn" type="button" onClick={createBlank} disabled={busy === "create"} data-testid="create-form-btn">
+                <span aria-hidden="true" className="forms-create-btn-icon">+</span>
+                {busy === "create" ? t("saving") : t("create")}
+              </button>
+            )}
           </div>
         </div>
 
         {message && <div className="forms-inline-message"><p className="form-error" role="alert">{message}</p></div>}
 
         {filtered.length === 0 ? (
-          <div className="forms-empty forms-empty--premium">
+          <div className="forms-empty">
             <div className="forms-empty-icon" aria-hidden="true">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h6"/></svg>
             </div>
             <h3>{t("noForms")}</h3>
-            <p>{forms.length === 0 ? t("lead") : t("search")}</p>
+            <p>{forms.length === 0 ? t("heroDescription") : t("search")}</p>
             {canCreate && forms.length === 0 && (
               <button className="button button-primary" type="button" onClick={createBlank} disabled={busy === "create"} data-testid="create-form-empty-btn">
                 {busy === "create" ? t("saving") : t("create")}
