@@ -6,10 +6,10 @@ type Props = { params: Promise<{ locale: string; slug: string }> };
 export default async function PublicFormPage({ params }: Props) {
   const { locale, slug } = await params;
   return (
-    <section className="page-section">
-      <div className="container" style={{ maxWidth: 860 }}>
+    <main id="main-content" className="inner-page">
+      <section className="content-section page-intro">
         <PublicFormRenderer slug={slug} locale={locale} />
-      </div>
-    </section>
+      </section>
+    </main>
   );
 }

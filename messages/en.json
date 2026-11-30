@@ -1056,7 +1056,10 @@
         "download": "Download",
         "archivedFieldHint": "Archived questions are hidden from respondents and cannot be required.",
         "moveUp": "Move up",
-        "moveDown": "Move down"
+        "moveDown": "Move down",
+        "optional": "Optional",
+        "noFileSelected": "No file selected",
+        "readyToSubmit": "Review your answers, then submit when ready."
       },
       "eventDashboard": {
         "title": "Event dashboard",
