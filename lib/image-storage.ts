@@ -7,6 +7,15 @@ import path from "node:path";
 const maxBytes = 5 * 1024 * 1024;
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
+type ImageOptimizeOptions = {
+  maxWidth?: number;
+  maxHeight?: number;
+  fit?: "cover" | "inside";
+  position?: "attention" | "centre";
+  quality?: number;
+  maxBytesLimit?: number;
+};
+
 export class ImageUploadError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
@@ -20,8 +29,9 @@ export function getStorageDriver() {
   return process.env.NODE_ENV === "production" ? "cloudinary" : "local";
 }
 
-async function optimizeImage(file: File) {
-  if (!allowedTypes.has(file.type) || file.size > maxBytes || file.size === 0) {
+async function optimizeImage(file: File, options: ImageOptimizeOptions = {}) {
+  const bytesLimit = options.maxBytesLimit ?? maxBytes;
+  if (!allowedTypes.has(file.type) || file.size > bytesLimit || file.size === 0) {
     throw new ImageUploadError("Use a JPG, PNG, or WebP image smaller than 5 MB.", 400);
   }
   const source = Buffer.from(await file.arrayBuffer());
@@ -29,11 +39,16 @@ async function optimizeImage(file: File) {
   if (!metadata || !metadata.width || !metadata.height || !["jpeg", "png", "webp"].includes(metadata.format ?? "")) {
     throw new ImageUploadError("That image could not be decoded.", 400);
   }
+  const maxWidth = options.maxWidth ?? 800;
+  const maxHeight = options.maxHeight ?? 800;
+  const fit = options.fit ?? "cover";
+  const position = options.position ?? "attention";
+  const quality = options.quality ?? 82;
   try {
     return await sharp(source, { limitInputPixels: 24_000_000 })
       .rotate()
-      .resize(800, 800, { fit: "cover", position: "attention" })
-      .webp({ quality: 82 })
+      .resize(maxWidth, maxHeight, { fit, position: fit === "cover" ? position : undefined, withoutEnlargement: true })
+      .webp({ quality })
       .toBuffer();
   } catch {
     throw new ImageUploadError("Could not process that photo.", 400);
@@ -93,10 +108,23 @@ async function uploadCloudinary(optimized: Buffer, folder: string, ownerId: stri
   return result.secure_url;
 }
 
-export async function uploadClubImage(file: File, folder: string, ownerId: string) {
-  const optimized = await optimizeImage(file);
+export async function uploadImageWithOptions(file: File, folder: string, ownerId: string, options: ImageOptimizeOptions = {}) {
+  const optimized = await optimizeImage(file, options);
   const driver = getStorageDriver();
   if (driver === "local") return uploadLocal(optimized, folder, ownerId);
   if (driver === "supabase") return uploadSupabase(optimized, folder, ownerId);
   return uploadCloudinary(optimized, folder, ownerId);
+}
+
+export async function uploadClubImage(file: File, folder: string, ownerId: string) {
+  return uploadImageWithOptions(file, folder, ownerId);
+}
+
+export async function uploadFormBannerImage(file: File, formId: string) {
+  return uploadImageWithOptions(file, "form-banners", formId, {
+    maxWidth: 1600,
+    maxHeight: 900,
+    fit: "inside",
+    quality: 84,
+  });
 }

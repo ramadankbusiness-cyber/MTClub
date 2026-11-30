@@ -162,6 +162,7 @@ async function PATCHInternal(request: Request, context: RouteContext) {
         titleAr: data.titleAr || null,
         description: data.description || null,
         descriptionAr: data.descriptionAr || null,
+        bannerUrl: data.bannerUrl || null,
         accessMode: data.accessMode,
         ...statusPatch,
         opensAt: data.opensAt ?? null,

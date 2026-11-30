@@ -89,7 +89,7 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
   if (authRequired) return (
     <div className="public-form-shell" dir={shellDir}>
       <div className="public-form-card">
-        {form?.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" /></div> : null}
+        {form?.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.remove(); }} /></div> : null}
         <div className="public-form-hero">
           <p className="public-form-eyebrow">{t("publicFormEyebrow")}</p>
           <h1>{t("formNotFound")}</h1>
@@ -117,7 +117,7 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
   if (submitted) return (
     <div className="public-form-shell" dir={shellDir}>
       <div className="public-form-card">
-        {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" /></div> : null}
+        {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.remove(); }} /></div> : null}
         <div className="public-form-success">
           <div className="public-form-success-icon" aria-hidden="true">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
@@ -133,7 +133,7 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
   if (!form.isOpen) return (
     <div className="public-form-shell" dir={shellDir}>
       <div className="public-form-card">
-        {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" /></div> : null}
+        {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.remove(); }} /></div> : null}
         <div className="public-form-hero">
           <p className="public-form-eyebrow">{t("publicFormEyebrow")}</p>
           <h1>{title}</h1>
@@ -146,7 +146,7 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
   return (
     <div className="public-form-shell" dir={shellDir}>
       <form className="public-form-card" onSubmit={submit} noValidate={false}>
-        {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" /></div> : null}
+        {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.remove(); }} /></div> : null}
         <div className="public-form-hero">
           <p className="public-form-eyebrow">{t("publicFormEyebrow")}</p>
           <h1>{title}</h1>

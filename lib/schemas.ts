@@ -252,11 +252,19 @@ export const formFieldSchema = z.object({
   isArchived: z.boolean().optional(),
 });
 
+const optionalImageUrlSchema = z.preprocess((value) => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}, z.string().max(2048).nullable().optional().refine((value) => !value || value.startsWith("/") || /^https?:\/\//i.test(value), "Use a valid image URL or path."));
+
 export const formSchema = z.object({
   title: z.string().trim().min(1).max(200),
   titleAr: z.string().trim().max(200).optional().nullable(),
   description: z.string().trim().max(5000).optional().nullable(),
   descriptionAr: z.string().trim().max(5000).optional().nullable(),
+  bannerUrl: optionalImageUrlSchema,
   accessMode: z.enum(["MEMBERS_ONLY","AUTHENTICATED_USERS","PUBLIC"]).default("MEMBERS_ONLY"),
   status: z.enum(["DRAFT","PUBLISHED","CLOSED","ARCHIVED"]).optional(),
   opensAt: z.coerce.date().optional().nullable(),

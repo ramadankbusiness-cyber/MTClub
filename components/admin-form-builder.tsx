@@ -11,7 +11,7 @@ type Field = {
 };
 type EventLink = { eventId: string; kind: string; event?: { id: string; title: string; titleAr?: string | null } };
 type FormData = {
-  id: string; publicSlug: string; title: string; titleAr?: string | null; description?: string | null; descriptionAr?: string | null;
+  id: string; publicSlug: string; title: string; titleAr?: string | null; description?: string | null; descriptionAr?: string | null; bannerUrl?: string | null;
   accessMode: string; status: string; opensAt?: string | null; closesAt?: string | null; maxResponses?: number | null; duplicatePolicy: string;
   fields: Field[]; eventLinks: EventLink[];
 };
@@ -30,12 +30,14 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
   const router = useRouter();
   const [form, setForm] = useState<FormData>({
     ...initialForm,
+    bannerUrl: initialForm.bannerUrl ?? null,
     fields: (initialForm.fields || []).map((f, i) => ({ ...f, options: Array.isArray(f.options) ? f.options : [], order: i })),
     eventLinks: initialForm.eventLinks || [],
   });
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [bannerBusy, setBannerBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -73,11 +75,46 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
     setDragIndex(null);
   }
 
+  async function uploadBanner(file: File) {
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowed.includes(file.type)) { setError(t("bannerTypeError")); return; }
+    if (file.size > 5 * 1024 * 1024) { setError(t("bannerSizeError")); return; }
+    setBannerBusy(true); setMessage(""); setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`/api/forms/${form.id}/banner`, { method: "POST", body: fd });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || t("bannerError"));
+      setForm((cur) => ({ ...cur, bannerUrl: data.bannerUrl ?? data.form?.bannerUrl ?? null }));
+      setMessage(t("bannerUpdated"));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : t("bannerError"));
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
+  async function removeBanner() {
+    setBannerBusy(true); setMessage(""); setError("");
+    try {
+      const res = await fetch(`/api/forms/${form.id}/banner`, { method: "DELETE" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || t("bannerError"));
+      setForm((cur) => ({ ...cur, bannerUrl: data.form?.bannerUrl ?? null }));
+      setMessage(t("bannerRemoved"));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : t("bannerError"));
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
   async function save(status?: string) {
     setBusy(status || "save"); setMessage(""); setError("");
     try {
       const payload = {
-        title: form.title, titleAr: form.titleAr || null, description: form.description || null, descriptionAr: form.descriptionAr || null,
+        title: form.title, titleAr: form.titleAr || null, description: form.description || null, descriptionAr: form.descriptionAr || null, bannerUrl: form.bannerUrl || null,
         accessMode: form.accessMode, status: status || form.status,
         opensAt: form.opensAt || null, closesAt: form.closesAt || null, maxResponses: form.maxResponses || null, duplicatePolicy: form.duplicatePolicy,
         fields: form.fields.map((f, i) => ({ id: f.id, type: f.type, label: f.label, labelAr: f.labelAr || null, description: f.description || null, descriptionAr: f.descriptionAr || null, required: !!f.required, order: i, options: choiceTypes.has(f.type) ? (f.options || []).filter(Boolean) : undefined, validation: f.validation || undefined, isArchived: !!f.isArchived })),
@@ -145,6 +182,43 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
       {!preview ? (
         <div className="form-builder-grid">
           <div className="form-builder-main">
+            <section className="form-card">
+              <div className="form-card-head"><h2>{t("banner")}</h2></div>
+              <div className="form-card-body">
+                <div className="form-banner-editor">
+                  <div className={`form-banner-preview${form.bannerUrl ? " has-image" : ""}`}>
+                    {form.bannerUrl ? (
+                      <img src={form.bannerUrl} alt="" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.remove(); }} />
+                    ) : (
+                      <div className="form-banner-preview-empty" aria-hidden="true">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                        <span>{t("bannerHint")}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="form-banner-actions">
+                    <label className={`button button-secondary${bannerBusy ? " is-disabled" : ""}`}>
+                      {bannerBusy ? t("bannerUploading") : (form.bannerUrl ? t("changeBanner") : t("uploadBanner"))}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="sr-only"
+                        disabled={bannerBusy}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (file) void uploadBanner(file);
+                        }}
+                      />
+                    </label>
+                    {form.bannerUrl && (
+                      <button className="button button-secondary" type="button" onClick={() => void removeBanner()} disabled={bannerBusy}>{t("removeBanner")}</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
             <section className="form-card">
               <div className="form-card-head"><h2>{t("settings")}</h2></div>
               <div className="form-card-body">
@@ -267,6 +341,7 @@ export function AdminFormBuilder({ initialForm, events }: { initialForm: FormDat
           <div className="form-card-head"><h2>{t("previewMode")}</h2></div>
           <div className="form-card-body">
             <div className="public-form-card" style={{ boxShadow: "none" }}>
+              {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.remove(); }} /></div> : null}
               <div className="public-form-hero">
                 <p className="public-form-eyebrow">{t("previewEyebrow")}</p>
                 <h1 style={{ margin: 0 }}>{form.title || t("formTitle")}</h1>
