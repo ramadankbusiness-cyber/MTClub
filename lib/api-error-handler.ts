@@ -18,7 +18,7 @@ export function withApiErrorHandling<Args extends unknown[]>(
       const response = await handler(...args);
       if (response.status < 400) return response;
 
-      const code = response.status === 401
+      const defaultCode = response.status === 401
         ? "AUTH_REQUIRED"
         : response.status === 403
           ? "FORBIDDEN"
@@ -33,6 +33,10 @@ export function withApiErrorHandling<Args extends unknown[]>(
       const message = typeof payload?.error === "string" && response.status < 500
         ? payload.error
         : friendlyMessage(response.status);
+      const payloadCode = response.status < 500 && payload && typeof payload === "object" && "code" in payload && typeof (payload as { code?: unknown }).code === "string"
+        ? (payload as { code: string }).code
+        : null;
+      const code = payloadCode ?? defaultCode;
       const headers = new Headers(response.headers);
       headers.set("Content-Type", "application/json; charset=utf-8");
       headers.delete("Content-Length");

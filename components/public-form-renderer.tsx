@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
 type Field = { id: string; type: string; label: string; labelAr?: string | null; description?: string | null; descriptionAr?: string | null; required: boolean; options?: unknown };
-type Form = { id: string; publicSlug: string; title: string; titleAr?: string | null; description?: string | null; descriptionAr?: string | null; bannerUrl?: string | null; accessMode: string; status: string; isOpen: boolean; openReason?: string | null; fields: Field[] };
+type FormSettings = { collectEmail?: boolean; confirmationMessage?: string|null; confirmationMessageAr?: string|null; allowAnotherResponse?: boolean; showProgressBar?: boolean; shuffleQuestions?: boolean; showResponseSummary?: boolean };
+type Form = { id: string; publicSlug: string; title: string; titleAr?: string | null; description?: string | null; descriptionAr?: string | null; bannerUrl?: string | null; settings?: FormSettings | null; accessMode: string; status: string; isOpen: boolean; openReason?: string | null; fields: Field[] };
 
 export function PublicFormRenderer({ slug, locale }: { slug: string; locale: string }) {
   const t = useTranslations("site.admin.forms");
@@ -13,8 +14,11 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
   const [error, setError] = useState("");
   const [authRequired, setAuthRequired] = useState(false);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [respondentEmail, setRespondentEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submissionId, setSubmissionId] = useState<string | null>(null);
+  const [summary, setSummary] = useState<{ answers: { fieldId: string; value: unknown }[] } | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,6 +39,29 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
   const isAr = locale === "ar";
   const title = useMemo(() => (isAr && form?.titleAr) ? form.titleAr : form?.title, [form, isAr]);
   const desc = useMemo(() => (isAr && form?.descriptionAr) ? form.descriptionAr : form?.description, [form, isAr]);
+  const [shuffleSeed] = useState(() => Math.random());
+  const displayFields = useMemo(() => {
+    const base = form?.fields ?? [];
+    if (!form?.settings?.shuffleQuestions) return base;
+    const arr = [...base];
+    // deterministic per mount
+    let s = Math.floor(shuffleSeed * 1e9);
+    for (let i = arr.length - 1; i > 0; i--) { s = (s * 1664525 + 1013904223) >>> 0; const j = s % (i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return arr;
+  }, [form?.fields, form?.settings?.shuffleQuestions, shuffleSeed]);
+  const answeredCount = useMemo(() => displayFields.filter((f) => { const v = answers[f.id]; return !(v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)); }).length, [displayFields, answers]);
+  const progressPct = displayFields.length ? Math.round((answeredCount / displayFields.length) * 100) : 0;
+
+  useEffect(() => {
+    if (!submitted || !submissionId || !form?.settings?.showResponseSummary) return;
+    let alive = true;
+    (async () => {
+      const res = await fetch(`/api/public/forms/${slug}/submission/${encodeURIComponent(submissionId)}`, { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (alive && res.ok) setSummary(data.submission || null);
+    })();
+    return () => { alive = false; };
+  }, [submitted, submissionId, form?.settings?.showResponseSummary, slug]);
 
   function setValue(fieldId: string, value: unknown) { setAnswers((cur) => ({ ...cur, [fieldId]: value })); }
 
@@ -62,10 +89,14 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
     setSubmitting(true);
     setError("");
     try {
-      const payload = { answers: form.fields.map((f) => ({ fieldId: f.id, value: answers[f.id] })), website: "" };
+      const payload = { answers: form.fields.map((f) => ({ fieldId: f.id, value: answers[f.id] })), website: "", respondentEmail: respondentEmail.trim() || undefined };
       const res = await fetch(`/api/public/forms/${slug}/submit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || t("saveError"));
+      if (!res.ok) {
+        if (data?.code === "EMAIL_REQUIRED") throw new Error(t("emailRequired"));
+        throw new Error(data?.error || t("saveError"));
+      }
+      setSubmissionId(data.submissionId || null);
       setSubmitted(true);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : t("saveError"));
@@ -114,7 +145,9 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
 
   if (!form) return null;
 
-  if (submitted) return (
+  if (submitted) {
+    const cm = (isAr ? form.settings?.confirmationMessageAr : form.settings?.confirmationMessage) || (isAr ? form.settings?.confirmationMessage : form.settings?.confirmationMessageAr);
+    return (
     <div className="public-form-shell" dir={shellDir}>
       <div className="public-form-card">
         {form.bannerUrl ? <div className="public-form-banner"><img src={form.bannerUrl} alt="" loading="eager" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.remove(); }} /></div> : null}
@@ -124,11 +157,28 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
           </div>
           <p className="public-form-eyebrow">{t("publicFormEyebrow")}</p>
           <h2>{title}</h2>
-          <p role="status">{t("submitSuccess")}</p>
+          <p role="status">{cm || t("submitSuccess")}</p>
+          {summary && form.settings?.showResponseSummary === true && (
+            <div style={{ marginTop: 20, textAlign: 'start', width: '100%', maxWidth: 680 }}>
+              <h3 style={{ marginBottom: 12 }}>{t("yourResponse")}</h3>
+              <dl style={{ display: 'grid', gap: 10 }}>
+                {form.fields.map((f) => {
+                  const a = summary.answers.find((x) => x.fieldId === f.id);
+                  const v = a?.value;
+                  const text = Array.isArray(v) ? v.join(', ') : (v && typeof v === 'object' ? ((v as {fileName?:string}).fileName || '[file]') : (v ?? ''));
+                  return <div key={f.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}><dt style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 700 }}>{(isAr && f.labelAr) ? f.labelAr : f.label}</dt><dd style={{ margin: '4px 0 0', color: 'var(--ink)' }}>{String(text || '—')}</dd></div>;
+                })}
+              </dl>
+            </div>
+          )}
+          {form.settings?.allowAnotherResponse === true && (
+            <button className="button button-primary" type="button" style={{ marginTop: 16 }} onClick={() => { setSubmitted(false); setSubmissionId(null); setSummary(null); setAnswers({}); setError(""); }}>{t("submitAnotherResponse")}</button>
+          )}
         </div>
       </div>
     </div>
-  );
+    );
+  }
 
   if (!form.isOpen) return (
     <div className="public-form-shell" dir={shellDir}>
@@ -153,7 +203,27 @@ export function PublicFormRenderer({ slug, locale }: { slug: string; locale: str
           {desc && <p>{desc}</p>}
         </div>
         <div className="public-form-body">
-          {form.fields.map((f, idx) => {
+          {form.settings?.showProgressBar && displayFields.length > 0 && (
+            <div className="fr-progress" aria-label={t("progress")} style={{ marginBottom: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}><span>{t("progress")}</span><span>{progressPct}%</span></div>
+              <div style={{ height: 8, borderRadius: 999, background: 'color-mix(in srgb, var(--line) 60%, transparent)', overflow: 'hidden' }}><div style={{ width: `${progressPct}%`, height: '100%', background: 'linear-gradient(90deg,#22D3EE,#06B6D4)' }} /></div>
+            </div>
+          )}
+          {form.settings?.collectEmail === true && (
+            <div className="public-form-field">
+              <div className="public-form-label-row">
+                <span className="public-form-qnum" aria-hidden="true">@</span>
+                <div className="public-form-label-wrap">
+                  <label className="public-form-label" htmlFor="respondent-email">{t("emailAddress")}<span className="req" aria-hidden="true"> *</span></label>
+                  <p className="public-form-help" id="respondent-email-help">{t("collectEmailPublicHelp")}</p>
+                </div>
+              </div>
+              <div className="public-form-control">
+                <input id="respondent-email" className="public-form-input" type="email" inputMode="email" autoComplete="email" value={respondentEmail} onChange={(e) => setRespondentEmail(e.target.value)} required aria-describedby="respondent-email-help" />
+              </div>
+            </div>
+          )}
+          {displayFields.map((f, idx) => {
             const label = (isAr && f.labelAr) ? f.labelAr : f.label;
             const description = (isAr && f.descriptionAr) ? f.descriptionAr : f.description;
             const v = answers[f.id];

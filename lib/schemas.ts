@@ -259,6 +259,20 @@ const optionalImageUrlSchema = z.preprocess((value) => {
   return trimmed === "" ? null : trimmed;
 }, z.string().max(2048).nullable().optional().refine((value) => !value || value.startsWith("/") || /^https?:\/\//i.test(value), "Use a valid image URL or path."));
 
+export const formSettingsSchema = z.object({
+  collectEmail: z.boolean().optional(),
+  requireAuth: z.boolean().optional(),
+  limitOneResponse: z.boolean().optional(),
+  allowAnotherResponse: z.boolean().optional(),
+  showProgressBar: z.boolean().optional(),
+  shuffleQuestions: z.boolean().optional(),
+  confirmationMessage: z.string().trim().max(1000).optional().nullable(),
+  confirmationMessageAr: z.string().trim().max(1000).optional().nullable(),
+  showResponseSummary: z.boolean().optional(),
+  maxFileSizeMb: z.number().int().min(1).max(10).optional(),
+  maxTotalUploadMb: z.number().int().min(1).max(50).optional(),
+}).strict();
+
 export const formSchema = z.object({
   title: z.string().trim().min(1).max(200),
   titleAr: z.string().trim().max(200).optional().nullable(),
@@ -271,6 +285,7 @@ export const formSchema = z.object({
   closesAt: z.coerce.date().optional().nullable(),
   maxResponses: z.number().int().min(1).max(100000).optional().nullable(),
   duplicatePolicy: z.enum(["ALLOW","ONE_PER_USER","ONE_PER_EMAIL","ONE_PER_IP"]).default("ALLOW"),
+  settings: formSettingsSchema.optional().nullable(),
   fields: z.array(formFieldSchema).max(100).default([]),
   eventLinks: z.array(z.object({
     eventId: z.string().min(1),

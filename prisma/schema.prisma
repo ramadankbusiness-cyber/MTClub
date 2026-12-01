@@ -633,6 +633,7 @@ model Form {
   closedAt        DateTime?
   archivedAt      DateTime?
   bannerUrl       String?             @db.VarChar(2048)
+  settings        Json?
   createdById     String
   updatedById     String?
   createdAt       DateTime            @default(now())

@@ -109,6 +109,7 @@ async function POSTInternal(request: Request) {
       description: data.description || null,
       descriptionAr: data.descriptionAr || null,
       bannerUrl: data.bannerUrl || null,
+      settings: data.settings ?? undefined,
       accessMode: data.accessMode,
       status: data.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT",
       opensAt: data.opensAt ?? null,

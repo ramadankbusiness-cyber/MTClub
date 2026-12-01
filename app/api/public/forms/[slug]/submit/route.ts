@@ -24,9 +24,11 @@ async function POSTInternal(request: Request, context: RouteContext) {
   });
   if (!form) return NextResponse.json({ error: "Form not found" }, { status: 404 });
 
+  const rawSettings = form.settings;
+  const settings: Record<string, unknown> = rawSettings && typeof rawSettings === "object" && !Array.isArray(rawSettings) ? (rawSettings as Record<string, unknown>) : {};
   const session = await auth();
   const userId = session?.user?.id ?? null;
-  if (form.accessMode === "MEMBERS_ONLY" || form.accessMode === "AUTHENTICATED_USERS") {
+  if (form.accessMode === "MEMBERS_ONLY" || form.accessMode === "AUTHENTICATED_USERS" || settings.requireAuth === true) {
     if (!userId) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
@@ -68,9 +70,21 @@ async function POSTInternal(request: Request, context: RouteContext) {
     const existing = await prisma.formSubmission.findFirst({ where: { formId: form.id, ipHash }, select: { id: true } });
     if (existing) return NextResponse.json({ error: "A response has already been submitted from this network." }, { status: 409 });
   }
+  if (settings.limitOneResponse === true && form.duplicatePolicy === "ALLOW") {
+    if (userId) {
+      const existing = await prisma.formSubmission.findFirst({ where: { formId: form.id, respondentUserId: userId }, select: { id: true } });
+      if (existing) return NextResponse.json({ error: "You have already submitted this form." }, { status: 409 });
+    } else {
+      const existing = await prisma.formSubmission.findFirst({ where: { formId: form.id, ipHash }, select: { id: true } });
+      if (existing) return NextResponse.json({ error: "A response has already been submitted from this network." }, { status: 409 });
+    }
+  }
 
   const consumedUploadKeys: Array<{ key: string; fieldId: string; jti: string }> = [];
   const answersToCreate: Array<{ fieldId: string; value: unknown; fileKey: string | null; fileName: string | null; fileSize: number | null; fileMime: string | null }> = [];
+  let totalUploadBytes = 0;
+  const maxTotalUploadMb = typeof settings.maxTotalUploadMb === "number" ? settings.maxTotalUploadMb : 25;
+  const maxTotalUploadBytes = Math.min(50 * 1024 * 1024, Math.max(1, Math.round(maxTotalUploadMb * 1024 * 1024)));
   let respondentEmail: string | null = parsed.data.respondentEmail ? asString(parsed.data.respondentEmail).toLowerCase() : null;
   let submissionPersisted = false;
   const cleanupConsumedUploads = async () => {
@@ -167,6 +181,10 @@ async function POSTInternal(request: Request, context: RouteContext) {
         fileName = verified.fileName;
         fileSize = verified.fileSize;
         fileMime = verified.fileMime;
+        totalUploadBytes += Number(fileSize || 0);
+        if (totalUploadBytes > maxTotalUploadBytes) {
+          return NextResponse.json({ error: "Total upload size limit exceeded for this form submission." }, { status: 400 });
+        }
         consumedUploadKeys.push({ key: verified.key, fieldId: field.id, jti: verified.jti });
         // store only metadata reference in answer value; do not expose key in public responses
         value = { fileName, fileSize, fileMime, hasFile: true };
@@ -176,6 +194,13 @@ async function POSTInternal(request: Request, context: RouteContext) {
         return NextResponse.json({ error: `Unsupported field type for "${field.label}"` }, { status: 400 });
     }
     answersToCreate.push({ fieldId: field.id, value, fileKey, fileName, fileSize, fileMime });
+  }
+
+  if (settings.collectEmail === true) {
+    const email = respondentEmail || "";
+    if (!email || !isValidEmail(email)) {
+      return NextResponse.json({ error: "A valid email address is required.", code: "EMAIL_REQUIRED" }, { status: 400 });
+    }
   }
 
   type SubmissionResult = { id: string; publicId: string; submittedAt: Date } | { closed: string } | { duplicate: "user" | "email" | "ip" } | { conflict: true };
@@ -198,6 +223,15 @@ async function POSTInternal(request: Request, context: RouteContext) {
         if (form.duplicatePolicy === "ONE_PER_IP") {
           const existing = await tx.formSubmission.findFirst({ where: { formId: form.id, ipHash }, select: { id: true } });
           if (existing) return { duplicate: "ip" as const };
+        }
+        if (settings.limitOneResponse === true && form.duplicatePolicy === "ALLOW") {
+          if (userId) {
+            const existing = await tx.formSubmission.findFirst({ where: { formId: form.id, respondentUserId: userId }, select: { id: true } });
+            if (existing) return { duplicate: "user" as const };
+          } else {
+            const existing = await tx.formSubmission.findFirst({ where: { formId: form.id, ipHash }, select: { id: true } });
+            if (existing) return { duplicate: "ip" as const };
+          }
         }
 
         const created = await tx.formSubmission.create({

@@ -163,6 +163,7 @@ async function PATCHInternal(request: Request, context: RouteContext) {
         description: data.description || null,
         descriptionAr: data.descriptionAr || null,
         bannerUrl: data.bannerUrl || null,
+        settings: data.settings === undefined ? undefined : (data.settings ?? Prisma.JsonNull),
         accessMode: data.accessMode,
         ...statusPatch,
         opensAt: data.opensAt ?? null,

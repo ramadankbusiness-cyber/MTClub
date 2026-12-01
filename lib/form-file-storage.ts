@@ -100,9 +100,10 @@ function sniffMime(bytes: Buffer): string | null {
   return null;
 }
 
-export async function uploadFormFile(file: File, formId: string, fieldId: string, precomputedKey?: string): Promise<{ key: string; fileName: string; fileSize: number; fileMime: string }> {
+export async function uploadFormFile(file: File, formId: string, fieldId: string, precomputedKey?: string, maxFileBytes = MAX_FILE_BYTES): Promise<{ key: string; fileName: string; fileSize: number; fileMime: string }> {
   if (!(file instanceof File) || file.size <= 0) throw new FormFileUploadError("Choose a file to upload.", 400);
-  if (file.size > MAX_FILE_BYTES) throw new FormFileUploadError("File is too large. Maximum size is 10 MB.", 400);
+  const effectiveMax = Math.min(MAX_FILE_BYTES, Math.max(1, maxFileBytes));
+  if (file.size > effectiveMax) throw new FormFileUploadError(`File is too large. Maximum size is ${Math.round(effectiveMax / (1024 * 1024))} MB.`, 400);
   const mime = (file.type || "application/octet-stream").toLowerCase();
   if (!ALLOWED_MIME.has(mime)) throw new FormFileUploadError("File type is not allowed.", 400);
   const key = precomputedKey && isSafeFormFileKey(precomputedKey, formId, fieldId)

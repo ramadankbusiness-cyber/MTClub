@@ -30,6 +30,7 @@ async function GETInternal(_request: Request, context: RouteContext) {
     description: form.description,
     descriptionAr: form.descriptionAr,
     bannerUrl: form.bannerUrl,
+    settings: form.settings ?? null,
     accessMode: form.accessMode,
     status: form.status,
     opensAt: form.opensAt,

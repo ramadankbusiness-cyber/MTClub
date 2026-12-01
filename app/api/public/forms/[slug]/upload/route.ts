@@ -15,10 +15,11 @@ async function POSTInternal(request: Request, context: RouteContext) {
     include: { fields: { where: { isArchived: false }, select: { id: true, type: true } }, _count: { select: { submissions: true } } },
   });
   if (!form) return NextResponse.json({ error: "Form not found" }, { status: 404 });
+  const settings = form.settings && typeof form.settings === "object" && !Array.isArray(form.settings) ? (form.settings as Record<string, unknown>) : {};
 
   const session = await auth();
   const userId = session?.user?.id ?? null;
-  if ((form.accessMode === "MEMBERS_ONLY" || form.accessMode === "AUTHENTICATED_USERS") && !userId) {
+  if ((form.accessMode === "MEMBERS_ONLY" || form.accessMode === "AUTHENTICATED_USERS" || settings.requireAuth === true) && !userId) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
   const openState = isFormOpen(form, form._count.submissions);
@@ -34,12 +35,16 @@ async function POSTInternal(request: Request, context: RouteContext) {
   if (!(file instanceof File)) return NextResponse.json({ error: "File is required" }, { status: 400 });
 
   try {
+    const maxFileSizeMb = typeof settings.maxFileSizeMb === "number" ? settings.maxFileSizeMb : 10;
+    const maxTotalUploadMb = typeof settings.maxTotalUploadMb === "number" ? settings.maxTotalUploadMb : 25;
     const stored = await registerAndStoreFormUpload({
       formId: form.id,
       fieldId: field.id,
       ipHash,
       uploaderUserId: userId,
       file,
+      maxFileSizeBytes: Math.round(maxFileSizeMb * 1024 * 1024),
+      maxTotalUploadBytes: Math.round(maxTotalUploadMb * 1024 * 1024),
     });
     // Do not expose raw storage key in public response
     return NextResponse.json({ file: { token: stored.token, fileName: stored.fileName, fileSize: stored.fileSize, fileMime: stored.fileMime } });

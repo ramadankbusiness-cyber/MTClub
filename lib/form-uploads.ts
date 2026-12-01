@@ -20,22 +20,18 @@ export type PendingFormUpload = {
   tokenExpiresAt: Date;
 };
 
-function uploadRateLockKey(formId: string, ipHash: string) {
-  return `form-upload:${formId}:${ipHash}`;
-}
-
-async function lockUploadRate(tx: Prisma.TransactionClient, formId: string, ipHash: string) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${uploadRateLockKey(formId, ipHash)}))`;
-}
-
 export async function registerAndStoreFormUpload(params: {
   formId: string;
   fieldId: string;
   ipHash: string | null;
   uploaderUserId: string | null;
   file: File;
+  maxFileSizeBytes?: number;
+  maxTotalUploadBytes?: number;
 }): Promise<{ token: string; fileName: string; fileSize: number; fileMime: string; key: string; expiresAt: Date }> {
   const { formId, fieldId, ipHash, uploaderUserId, file } = params;
+  const maxFileSizeBytes = Math.min(10 * 1024 * 1024, Math.max(1, params.maxFileSizeBytes ?? 10 * 1024 * 1024));
+  const maxTotalUploadBytes = Math.min(50 * 1024 * 1024, Math.max(1, params.maxTotalUploadBytes ?? 25 * 1024 * 1024));
   const now = new Date();
   const windowStart = new Date(now.getTime() - FORM_UPLOAD_RATE_WINDOW_MS);
   const expiresAt = new Date(now.getTime() + FORM_UPLOAD_TOKEN_TTL_MS);
@@ -43,15 +39,38 @@ export async function registerAndStoreFormUpload(params: {
 
   // Pre-validate file and reserve DB slot atomically to enforce cross-instance limit.
   if (!(file instanceof File) || file.size <= 0) throw new FormFileUploadError("Choose a file to upload.", 400);
+  if (file.size > maxFileSizeBytes) throw new FormFileUploadError(`File is too large. Maximum size is ${Math.round(maxFileSizeBytes / (1024 * 1024))} MB.`, 400);
   const reserved = await prisma.$transaction(async (tx) => {
+    const identityKey = uploaderUserId ? `user:${uploaderUserId}` : `ip:${ipHash ?? "unknown"}`;
+    if (typeof (tx as unknown as { $executeRaw?: unknown }).$executeRaw === "function") {
+      await (tx as unknown as { $executeRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<unknown> }).$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`form-upload:${formId}:${identityKey}`}))`;
+    }
     if (ipHash) {
-      await lockUploadRate(tx, formId, ipHash);
       const count = await tx.formUpload.count({
         where: { formId, ipHash, createdAt: { gte: windowStart } },
       });
       if (count >= FORM_UPLOAD_RATE_LIMIT) {
         throw new FormFileUploadError("Too many attempts. Please try again later.", 429);
       }
+    }
+    // Enforce cumulative pending upload bytes for same respondent identity in this form.
+    const identityWhere = uploaderUserId
+      ? { formId, uploaderUserId, status: "PENDING" as const, tokenExpiresAt: { gt: now } }
+      : { formId, ipHash: ipHash ?? "__none__", status: "PENDING" as const, tokenExpiresAt: { gt: now } };
+    let pendingBytes = 0;
+    const uploadDelegate = tx.formUpload as unknown as {
+      aggregate?: (args: unknown) => Promise<{ _sum?: { fileSize?: number | null } }>;
+      findMany?: (args: unknown) => Promise<Array<{ fileSize?: number | null }>>;
+    };
+    if (typeof uploadDelegate.aggregate === "function") {
+      const pendingAgg = await uploadDelegate.aggregate({ where: identityWhere, _sum: { fileSize: true } });
+      pendingBytes = pendingAgg?._sum?.fileSize ?? 0;
+    } else if (typeof uploadDelegate.findMany === "function") {
+      const rows = await uploadDelegate.findMany({ where: identityWhere, select: { fileSize: true } });
+      pendingBytes = Array.isArray(rows) ? rows.reduce((s, r) => s + (Number(r.fileSize) || 0), 0) : 0;
+    }
+    if (pendingBytes + file.size > maxTotalUploadBytes) {
+      throw new FormFileUploadError("Total upload size limit exceeded for this form submission.", 400);
     }
     const { buildFormFileKey } = await import("@/lib/form-file-storage");
     const key = buildFormFileKey(formId, fieldId, file.name || "", (file.type || "application/octet-stream").toLowerCase());
@@ -75,7 +94,7 @@ export async function registerAndStoreFormUpload(params: {
   });
 
   try {
-    const stored = await uploadFormFile(file, formId, fieldId, reserved.key);
+    const stored = await uploadFormFile(file, formId, fieldId, reserved.key, maxFileSizeBytes);
     await prisma.formUpload.update({
       where: { id: reserved.id },
       data: { fileName: stored.fileName, fileSize: stored.fileSize, fileMime: stored.fileMime, key: stored.key },
