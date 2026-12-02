@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guards";
 import { canViewFormResponses } from "@/lib/forms";
+import { writeFormResponsesXlsx } from "@/lib/form-export";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -31,6 +32,7 @@ async function GETInternal(request: Request, context: RouteContext) {
 
   const url = new URL(request.url);
   const format = (url.searchParams.get("format") || "csv").toLowerCase();
+  const locale = url.searchParams.get("locale") === "ar" ? "ar" : "en";
   const submissions = await prisma.formSubmission.findMany({
     where: { formId: id },
     include: { answers: true, respondentUser: { select: { name: true, email: true } } },
@@ -38,6 +40,37 @@ async function GETInternal(request: Request, context: RouteContext) {
     take: 5000,
   });
 
+  const safeTitle = form.title.replace(/[^a-zA-Z0-9-_ ]+/g, "").trim().slice(0, 50) || "form-responses";
+
+  if (format === "xlsx" || format === "excel") {
+    const buf = writeFormResponsesXlsx({
+      form: {
+        title: form.title,
+        titleAr: form.titleAr,
+        status: form.status,
+        accessMode: form.accessMode,
+        createdAt: form.createdAt,
+      },
+      fields: form.fields.map((f) => ({ id: f.id, label: f.label, labelAr: f.labelAr })),
+      submissions: submissions.map((s) => ({
+        submittedAt: s.submittedAt,
+        respondentName: s.respondentName,
+        respondentEmail: s.respondentEmail,
+        respondentUser: s.respondentUser,
+        answers: s.answers.map((a) => ({ fieldId: a.fieldId, value: a.value, fileName: a.fileName })),
+      })),
+      locale,
+      generatedAt: new Date(),
+    });
+    return new NextResponse(new Uint8Array(buf), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${safeTitle}.xlsx"`,
+      },
+    });
+  }
+
+  // CSV path preserved exactly as before (format/content/headers unchanged)
   const headers = ["Submitted At", "Respondent Name", "Respondent Email", ...form.fields.map((f) => f.label)];
   const rows = submissions.map((s) => {
     const byField = new Map(s.answers.map((a) => [a.fieldId, a.value]));
@@ -48,21 +81,6 @@ async function GETInternal(request: Request, context: RouteContext) {
       ...form.fields.map((f) => formatValue(byField.get(f.id))),
     ];
   });
-
-  const safeTitle = form.title.replace(/[^a-zA-Z0-9-_ ]+/g, "").trim().slice(0, 50) || "form-responses";
-  if (format === "xlsx" || format === "excel") {
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-    XLSX.utils.book_append_sheet(wb, ws, "Responses");
-    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
-    return new NextResponse(buf, {
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${safeTitle}.xlsx"`,
-      },
-    });
-  }
-
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   const csv = XLSX.utils.sheet_to_csv(ws);
   return new NextResponse(csv, {
