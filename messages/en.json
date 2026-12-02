@@ -1109,7 +1109,11 @@
         "emailRequired": "A valid email address is required.",
         "yourResponse": "Your response",
         "emailAddress": "Email address",
-        "collectEmailPublicHelp": "We’ll collect your email address with this response."
+        "collectEmailPublicHelp": "We’ll collect your email address with this response.",
+        "published": "Published",
+        "draft": "Draft",
+        "closed": "Closed",
+        "archived": "Archived"
       },
       "eventDashboard": {
         "title": "Event dashboard",

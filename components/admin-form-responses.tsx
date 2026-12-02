@@ -193,19 +193,35 @@ export function AdminFormResponses({ formId, formTitle, formTitleAr, formStatus,
     <div className="fr-shell">
       <div className="fr-header">
         <div className="fr-header-main">
-          <a className="fr-back" href={`/${locale}/admin/forms/${formId}`}>← {t("edit")}</a>
+          <a className="fr-back" href={`/${locale}/admin/forms/${formId}`}>
+            <span className="fr-back-icon" aria-hidden="true">←</span> {t("edit")}
+          </a>
           <div className="fr-title-row">
             <h1 className="fr-title">{title}</h1>
             <span className={`forms-status ${statusClass}`}>{statusLabel}</span>
           </div>
-          <div className="fr-meta">
-            <span><strong>{total}</strong> {t("totalResponses").toLowerCase()}</span>
-            <span>{t("lastResponse")}: <strong>{lastResponseAt ? new Date(lastResponseAt).toLocaleString(intlLocale) : t("noResponsesYet")}</strong></span>
-          </div>
+          <p className="fr-subtitle">{t("responsesTitle")}</p>
         </div>
         <div className="fr-header-actions">
-          <a className="button button-secondary" href={`/api/forms/${formId}/responses/export?format=csv`}>{t("exportCsv")}</a>
-          <a className="button button-secondary" href={`/api/forms/${formId}/responses/export?format=xlsx`}>{t("exportXlsx")}</a>
+          <a className="button button-secondary fr-export-btn" href={`/api/forms/${formId}/responses/export?format=csv`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            {t("exportCsv")}
+          </a>
+          <a className="button button-secondary fr-export-btn" href={`/api/forms/${formId}/responses/export?format=xlsx`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            {t("exportXlsx")}
+          </a>
+        </div>
+      </div>
+
+      <div className="fr-overview">
+        <div className="fr-overview-card">
+          <span className="fr-overview-label">{t("totalResponses")}</span>
+          <strong className="fr-overview-value">{total}</strong>
+        </div>
+        <div className="fr-overview-card">
+          <span className="fr-overview-label">{t("lastResponse")}</span>
+          <strong className="fr-overview-value fr-overview-value-sm">{lastResponseAt ? new Date(lastResponseAt).toLocaleString(intlLocale) : t("noResponsesYet")}</strong>
         </div>
       </div>
 
@@ -280,17 +296,17 @@ export function AdminFormResponses({ formId, formTitle, formTitleAr, formStatus,
               </div>
             </div>
             <div className="fr-card-body">
-              <div className="forms-table-wrap">
-                <table className="forms-table">
+              <div className="fr-table-wrap">
+                <table className="fr-table">
                   <thead><tr><th>{t("submittedAt")}</th><th>{t("respondent")}</th>{fields.map((f) => <th key={f.id}>{f.label}</th>)}</tr></thead>
                   <tbody>
-                    {items.length === 0 ? <tr><td colSpan={2 + fields.length}><div className="forms-empty"><h3>{t("noResponses")}</h3></div></td></tr> : items.map((s) => (
+                    {items.length === 0 ? <tr><td colSpan={2 + fields.length}><div className="fr-empty-state"><h3>{t("noResponses")}</h3><p>{t("noResponsesYet")}</p></div></td></tr> : items.map((s) => (
                       <tr key={s.id}>
-                        <td>{new Date(s.submittedAt).toLocaleString(intlLocale)}</td>
-                        <td>{s.respondentName || s.respondentEmail || t("anonymous")}</td>
+                        <td className="fr-cell-date">{new Date(s.submittedAt).toLocaleString(intlLocale)}</td>
+                        <td className="fr-cell-respondent">{s.respondentName || s.respondentEmail || <span className="fr-muted">{t("anonymous")}</span>}</td>
                         {fields.map((f) => {
                           const a = s.answers.find((x) => x.fieldId === f.id);
-                          return <td key={f.id}><span>{asText(a?.value) || "—"}</span>{a?.hasFile && <div style={{ marginTop: 6 }}><a className="button button-secondary" style={{ minHeight: 30, padding: "0 10px", fontSize: 12 }} href={`/api/forms/${formId}/responses/${s.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}</td>;
+                          return <td key={f.id}><span className="fr-cell-value">{asText(a?.value) || "—"}</span>{a?.hasFile && <div className="fr-cell-file"><a className="button button-secondary fr-download-btn" href={`/api/forms/${formId}/responses/${s.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}</td>;
                         })}
                       </tr>
                     ))}
@@ -329,7 +345,7 @@ export function AdminFormResponses({ formId, formTitle, formTitleAr, formStatus,
                           <dt>{f.label}{f.required ? <span className="fr-req"> *</span> : null}</dt>
                           <dd>
                             {text ? <span>{text}</span> : <span className="fr-muted">{t("noAnswer")}</span>}
-                            {a?.hasFile && <div style={{ marginTop: 8 }}><a className="button button-secondary" style={{ minHeight: 32, padding: "0 12px", fontSize: 12 }} href={`/api/forms/${formId}/responses/${current.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}
+                            {a?.hasFile && <div className="fr-cell-file"><a className="button button-secondary fr-download-btn" href={`/api/forms/${formId}/responses/${current.id}/file?fieldId=${encodeURIComponent(f.id)}`} target="_blank" rel="noreferrer">{t("download")}</a></div>}
                           </dd>
                         </div>
                       );

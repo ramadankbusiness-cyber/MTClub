@@ -1109,7 +1109,11 @@
         "emailRequired": "مطلوب إدخال عنوان بريد إلكتروني صالح.",
         "yourResponse": "ردك",
         "emailAddress": "البريد الإلكتروني",
-        "collectEmailPublicHelp": "سنجمع عنوان بريدك الإلكتروني مع هذا الرد."
+        "collectEmailPublicHelp": "سنجمع عنوان بريدك الإلكتروني مع هذا الرد.",
+        "published": "منشور",
+        "draft": "مسودة",
+        "closed": "مغلق",
+        "archived": "مؤرشف"
       },
       "eventDashboard": {
         "title": "لوحة الفعالية",
