@@ -61,7 +61,7 @@ async function POSTInternal(request: Request) {
         role,
         position,
         isMTC,
-        committeeId: role === "ADMIN" ? null : (committeeId ?? null),
+        committeeId: committeeId ?? null,
         phone: phone ?? null,
         academicNumber: academicNumber ?? null,
         clubId: clubId ?? null,

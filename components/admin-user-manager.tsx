@@ -200,9 +200,9 @@ export function AdminUserManager({ initialUsers, committees, userRole, userCommi
         <div className="admin-form-grid compact-form-grid">
           <label>{t("name")}<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required minLength={2} maxLength={100} /></label>
           <label>{t("email")}<input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required maxLength={254} /></label>
-          <label>Phone Number<input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+20 100 000 0000" maxLength={32} /></label>
-          <label>Academic Number<input value={form.academicNumber} onChange={(event) => setForm({ ...form, academicNumber: event.target.value })} maxLength={64} /></label>
-          <label>MT Club ID<input value={form.clubId} onChange={(event) => setForm({ ...form, clubId: event.target.value })} maxLength={64} /></label>
+          <label>{t("phone")}<input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+20 100 000 0000" maxLength={32} /></label>
+          <label>{t("academicNumber")}<input value={form.academicNumber} onChange={(event) => setForm({ ...form, academicNumber: event.target.value })} maxLength={64} /></label>
+          <label>{t("clubId")}<input value={form.clubId} onChange={(event) => setForm({ ...form, clubId: event.target.value })} maxLength={64} /></label>
           <label>{t("role")}<select value={form.role} onChange={(event) => setForm({ ...form, role: parseRole(event.target.value) })}><option value="MEMBER">{t("member")}</option><option value="LEADER">{t("leader")}</option><option value="ADMIN">{t("admin")}</option></select></label>
           <label>{t("position") ?? "Position"}<select value={form.position} onChange={(event) => { const position = event.target.value as PositionLevel; setForm({ ...form, position, role: defaultRoleForPosition(position) }); }}><option value="HEAD">{getPositionLabel("HEAD", locale)}</option><option value="VICE">{getPositionLabel("VICE", locale)}</option><option value="LEADER">{getPositionLabel("LEADER", locale)}</option></select></label>
           <label className="visibility-control"><input type="checkbox" checked={form.isMTC} onChange={(event) => setForm({ ...form, isMTC: event.target.checked })} /><span>{t("isMtc") ?? "Part of MTC / Club heads"}</span></label>
@@ -217,7 +217,7 @@ export function AdminUserManager({ initialUsers, committees, userRole, userCommi
             }}
             mode="single"
             required={form.role !== "ADMIN" && !form.isMTC}
-            disabled={form.role === "ADMIN" || (userRole === "LEADER" && userCommitteeId ? true : false)}
+            disabled={userRole === "LEADER" && !!userCommitteeId}
           /></label>
         </div>
         <p className="empty-note compact-note">New accounts are created with the fixed initial password <strong>mtc123</strong> and must change it on first sign-in.</p>
@@ -319,7 +319,7 @@ function UserAdminRow({ user, committees, onSave, onToggleActive, onReset, onRem
 
   function saveAll() {
     const selected = committees.find((c) => c.id === committeeId);
-    const nextCommitteeId = role === "ADMIN" ? null : (isLeader ? userCommitteeId ?? null : committeeId || null);
+    const nextCommitteeId = isLeader ? userCommitteeId ?? null : committeeId || null;
     onSave({
       name: name.trim(),
       email: email.trim(),
@@ -361,7 +361,7 @@ function UserAdminRow({ user, committees, onSave, onToggleActive, onReset, onRem
         </div>
       </div>
       <div className="user-admin-actions compact-actions">
-        <button type="button" className="button button-secondary" onClick={() => setEditing((v) => !v)}>{editing ? "Close" : t("edit")}</button>
+        <button type="button" className="button button-secondary" onClick={() => setEditing((v) => !v)}>{editing ? t("close") : t("edit")}</button>
         <button type="button" className="button button-secondary" onClick={onToggleActive}>{user.isActive ? t("deactivate") : t("reactivate")}</button>
         <button type="button" className="button button-secondary" onClick={onReset}>{t("resetPassword")}</button>
         <button type="button" className="button button-secondary danger-button" onClick={onRemove}>{t("delete")}</button>
@@ -371,9 +371,9 @@ function UserAdminRow({ user, committees, onSave, onToggleActive, onReset, onRem
           <div className="admin-form-grid compact-form-grid user-edit-grid">
             <label><span>{t("name")}</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label><span>{t("email")}</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            <label><span>Phone</span><input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={32} /></label>
-            <label><span>Academic Number</span><input value={academicNumber} onChange={(e) => setAcademicNumber(e.target.value)} maxLength={64} /></label>
-            <label><span>MT Club ID</span><input value={clubId} onChange={(e) => setClubId(e.target.value)} maxLength={64} /></label>
+            <label><span>{t("phone")}</span><input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={32} /></label>
+            <label><span>{t("academicNumber")}</span><input value={academicNumber} onChange={(e) => setAcademicNumber(e.target.value)} maxLength={64} /></label>
+            <label><span>{t("clubId")}</span><input value={clubId} onChange={(e) => setClubId(e.target.value)} maxLength={64} /></label>
             <label><span>{t("role")}</span><select value={role} onChange={(event) => setRole(parseRole(event.target.value))}><option value="ADMIN">{t("admin")}</option><option value="LEADER">{t("leader")}</option><option value="MEMBER">{t("member")}</option></select></label>
             <label><span>{t("position") ?? "Position"}</span><select value={position} onChange={(event) => setPosition(event.target.value as PositionLevel)}><option value="HEAD">{getPositionLabel("HEAD", locale)}</option><option value="VICE">{getPositionLabel("VICE", locale)}</option><option value="LEADER">{getPositionLabel("LEADER", locale)}</option></select></label>
             <label><span>{t("committee")}</span><CommitteeSelect
@@ -387,13 +387,13 @@ function UserAdminRow({ user, committees, onSave, onToggleActive, onReset, onRem
                 setCommitteeId(nextCommitteeId);
               }}
               mode="single"
-              disabled={role === "ADMIN" || (isLeader && userCommitteeId ? true : false)}
+              disabled={isLeader && !!userCommitteeId}
             /></label>
             <label className="visibility-control"><input type="checkbox" checked={isMTC} onChange={(e) => setIsMTC(e.target.checked)} /><span>{t("isMtc") ?? "MTC"}</span></label>
           </div>
           <div className="form-actions compact-actions">
             <button type="button" className="button button-primary" onClick={saveAll}>{t("saveRole")}</button>
-            <button type="button" className="button button-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" className="button button-secondary" onClick={() => setEditing(false)}>{t("cancel")}</button>
           </div>
         </div>
       )}

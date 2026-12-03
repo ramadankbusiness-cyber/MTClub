@@ -785,6 +785,12 @@
         "copied": "تم النسخ!",
         "copyFailed": "تعذر نسخ كلمة المرور. يرجى نسخها يدويًا.",
         "closeDialog": "إغلاق",
+        "edit": "تعديل",
+        "close": "إغلاق",
+        "cancel": "إلغاء",
+        "phone": "رقم الهاتف",
+        "academicNumber": "الرقم الأكاديمي",
+        "clubId": "معرّف MT Club",
         "position": "المنصب",
         "isMtc": "جزء من MTC / هيدات النادي"
       },

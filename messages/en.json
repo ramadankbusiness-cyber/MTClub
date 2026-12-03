@@ -785,6 +785,12 @@
         "copied": "Copied!",
         "copyFailed": "Could not copy password. Please copy it manually.",
         "closeDialog": "Close",
+        "edit": "Edit",
+        "close": "Close",
+        "cancel": "Cancel",
+        "phone": "Phone number",
+        "academicNumber": "Academic number",
+        "clubId": "MT Club ID",
         "position": "Position",
         "isMtc": "Part of MTC / Club heads"
       },

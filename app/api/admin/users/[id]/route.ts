@@ -66,7 +66,7 @@ async function PATCHInternal(request: Request, context: RouteContext) {
   const nextPosition = data.position ?? existingUser.position;
   const selectedCommittee = nextCommitteeRaw ? await prisma.committee.findUnique({ where: { id: nextCommitteeRaw }, select: { key: true } }) : null;
   const nextIsMTC = ((data.isMTC ?? existingUser.isMTC) || selectedCommittee?.key === "mtc");
-  const nextCommitteeId = nextRole === "ADMIN" ? null : (nextCommitteeRaw ?? null);
+  const nextCommitteeId = nextCommitteeRaw ?? null;
 
   if (nextRole !== "ADMIN" && !nextCommitteeId && !nextIsMTC) {
     return NextResponse.json({ error: "Select a committee for this account." }, { status: 400 });
