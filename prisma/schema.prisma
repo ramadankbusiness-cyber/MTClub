@@ -266,6 +266,7 @@ model Event {
   titleAr         String?
   description     String   @db.VarChar(2000)
   descriptionAr   String?  @db.VarChar(2000)
+  coverImage      String?  @db.VarChar(2048)
   startsAt        DateTime
   endsAt          DateTime?
   location        String?
@@ -779,4 +780,19 @@ model FormTemplate {
   createdBy     User?    @relation("FormTemplatesCreated", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([category, updatedAt])
+}
+
+model LegacyEventMap {
+  id                 String   @id @default(cuid())
+  legacySourceRef    String   @db.VarChar(64)
+  legacyEventId      Int
+  destinationEventId String   @unique @db.VarChar(64)
+  legacyTitle        String?  @db.VarChar(500)
+  legacyDate         DateTime?
+  checksum           String?  @db.VarChar(128)
+  migratedAt         DateTime @default(now())
+  metadata           Json?
+
+  @@unique([legacySourceRef, legacyEventId])
+  @@index([destinationEventId])
 }

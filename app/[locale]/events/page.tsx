@@ -25,11 +25,16 @@ export default async function EventsPage() {
     : [];
   const now = new Date();
   const publicEvents = events.length ? events.map((event) => ({
+    id: event.id,
     date: event.startsAt.toISOString().slice(0, 10),
+    startsAt: event.startsAt.toISOString(),
+    endsAt: event.endsAt?.toISOString() ?? null,
+    location: event.location,
     title: event.title,
     titleAr: event.titleAr || event.title,
     description: event.description,
     descriptionAr: event.descriptionAr || event.description,
+    coverImage: event.coverImage,
     status: (event.startsAt >= now ? "Upcoming" : "Recent") as "Upcoming" | "Recent",
     statusAr: (event.startsAt >= now ? "قادم" : "حديث") as "قادم" | "حديث",
   })) : fallbackEvents;

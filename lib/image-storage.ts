@@ -128,3 +128,13 @@ export async function uploadFormBannerImage(file: File, formId: string) {
     quality: 84,
   });
 }
+
+export async function uploadEventCoverImage(file: File, eventId: string) {
+  return uploadImageWithOptions(file, "event-covers", eventId, {
+    maxWidth: 1600,
+    maxHeight: 1000,
+    fit: "cover",
+    position: "attention",
+    quality: 84,
+  });
+}

@@ -89,7 +89,14 @@
       "empty": "New events are on the way.",
       "emptyHint": "Check back soon for workshops, projects and club gatherings.",
       "upcoming": "Upcoming",
-      "recent": "Recent"
+      "recent": "Recent",
+      "viewDetails": "View details",
+      "backToEvents": "Back to events",
+      "aboutEvent": "About this event",
+      "eventDetails": "Event details",
+      "when": "When",
+      "where": "Where",
+      "noLocation": "Location to be announced"
     },
     "team": {
       "eyebrow": "MEET THE COMMUNITY",

@@ -27,6 +27,7 @@ export type ManagedEvent = {
   titleAr: string | null;
   description: string;
   descriptionAr: string | null;
+  coverImage?: string | null;
   startsAt: string | Date;
   endsAt: string | Date | null;
   location: string | null;
@@ -50,6 +51,7 @@ const emptyForm = {
   titleAr: "",
   description: "",
   descriptionAr: "",
+  coverImage: null as string | null,
   startsAt: "",
   endsAt: "",
   location: "",
@@ -83,18 +85,79 @@ export function AdminEventManager({ initialEvents, initialArchivedEvents = [], c
   const [message, setMessage] = useState("");
   const [formLanguage, setFormLanguage] = useState<"en" | "ar">("en");
   const [zoneValue, setZoneValue] = useState<ZoneCaptureValue>({ latitude: 30.0444, longitude: 31.2357, radiusMeters: 100, accuracy: null, placeName: null, saveAsZone: false, zoneName: null, zoneId: null });
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
+  const [pendingCoverPreview, setPendingCoverPreview] = useState<string | null>(null);
 
+  function clearPendingCover() {
+    if (pendingCoverPreview) URL.revokeObjectURL(pendingCoverPreview);
+    setPendingCoverFile(null);
+    setPendingCoverPreview(null);
+  }
   function editEvent(event: ManagedEvent) {
     if (event.archivedAt) return;
+    clearPendingCover();
     setEditingId(event.id);
     setForm({
-      title: event.title, titleAr: event.titleAr ?? "", description: event.description, descriptionAr: event.descriptionAr ?? "", startsAt: localInput(event.startsAt),
+      title: event.title, titleAr: event.titleAr ?? "", description: event.description, descriptionAr: event.descriptionAr ?? "", coverImage: event.coverImage ?? null, startsAt: localInput(event.startsAt),
       endsAt: localInput(event.endsAt), location: event.location ?? "", committeeId: event.committeeId ?? "", published: event.published,
       isOpen: event.isOpen ?? true, qrAttendanceOpen: event.qrAttendanceOpen ?? false,
       attendancePoints: event.attendancePoints ?? 0,
       centerLat: event.centerLat ?? 30.0444, centerLng: event.centerLng ?? 31.2357, radiusMeters: event.radiusMeters ?? 100, locationAccuracy: event.locationAccuracy ?? null, placeName: event.placeName ?? null,
     });
     setZoneValue({ latitude: event.centerLat ?? 30.0444, longitude: event.centerLng ?? 31.2357, radiusMeters: event.radiusMeters ?? 100, accuracy: event.locationAccuracy ?? null, placeName: event.placeName ?? null, saveAsZone: false, zoneName: null, zoneId: null });
+  }
+
+  async function uploadCoverForEvent(eventId: string, file: File) {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`/api/events/${eventId}/cover`, { method: "POST", body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? (locale === "ar" ? "فشل رفع صورة الغلاف" : "Cover image upload failed"));
+    return data.event as ManagedEvent;
+  }
+
+  async function handleCoverFileSelect(file: File | null) {
+    if (!file) return;
+    if (editingId) {
+      setCoverBusy(true);
+      setMessage("");
+      try {
+        const updated = await uploadCoverForEvent(editingId, file);
+        setForm((f) => ({ ...f, coverImage: updated.coverImage ?? null }));
+        setEvents((current) => current.map((item) => item.id === editingId ? { ...item, ...updated } : item));
+        showToast(locale === "ar" ? "تم تحديث صورة الغلاف" : "Cover image updated");
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : (locale === "ar" ? "فشل رفع صورة الغلاف" : "Cover image upload failed");
+        setMessage(msg); showToast(msg);
+      } finally { setCoverBusy(false); }
+    } else {
+      clearPendingCover();
+      const url = URL.createObjectURL(file);
+      setPendingCoverFile(file);
+      setPendingCoverPreview(url);
+    }
+  }
+
+  async function removeCoverImage() {
+    if (editingId) {
+      setCoverBusy(true);
+      setMessage("");
+      try {
+        const res = await fetch(`/api/events/${editingId}/cover`, { method: "DELETE" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error ?? (locale === "ar" ? "فشل حذف صورة الغلاف" : "Failed to remove cover image"));
+        setForm((f) => ({ ...f, coverImage: null }));
+        setEvents((current) => current.map((item) => item.id === editingId ? { ...item, ...data.event } : item));
+        showToast(locale === "ar" ? "تم حذف صورة الغلاف" : "Cover image removed");
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : (locale === "ar" ? "فشل حذف صورة الغلاف" : "Failed to remove cover image");
+        setMessage(msg); showToast(msg);
+      } finally { setCoverBusy(false); }
+    } else {
+      clearPendingCover();
+      setForm((f) => ({ ...f, coverImage: null }));
+    }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -118,11 +181,21 @@ export function AdminEventManager({ initialEvents, initialArchivedEvents = [], c
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? t("saveError"));
+      let savedEvent = result.event as ManagedEvent;
+      if (!editingId && pendingCoverFile) {
+        try {
+          savedEvent = await uploadCoverForEvent(savedEvent.id, pendingCoverFile);
+        } catch (uploadError) {
+          const msg = uploadError instanceof Error ? uploadError.message : (locale === "ar" ? "تم إنشاء الفعالية لكن فشل رفع صورة الغلاف" : "Event created, but cover image upload failed");
+          showToast(msg);
+        }
+      }
       setEvents((current) => editingId
-        ? current.map((item) => item.id === editingId ? result.event : item).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
-        : [...current, result.event].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()));
+        ? current.map((item) => item.id === editingId ? savedEvent : item).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+        : [...current, savedEvent].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()));
       setForm({ ...emptyForm, ...(userRole === "LEADER" && userCommitteeId ? { committeeId: userCommitteeId } : {}) });
       setEditingId(null);
+      clearPendingCover();
       setFormLanguage("en");
       setZoneValue({ latitude: 30.0444, longitude: 31.2357, radiusMeters: 100, accuracy: null, placeName: null, saveAsZone: false, zoneName: null, zoneId: null });
     } catch (error) {
@@ -210,12 +283,33 @@ export function AdminEventManager({ initialEvents, initialArchivedEvents = [], c
           {formLanguage === "en"
             ? <label className="admin-form-wide">{t("descriptionEn")}<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} required maxLength={2000} rows={4} /></label>
             : <label className="admin-form-wide" lang="ar">{t("descriptionAr")}<textarea value={form.descriptionAr} onChange={(event) => setForm({ ...form, descriptionAr: event.target.value })} dir="rtl" maxLength={2000} rows={4} /></label>}
+          <div className="admin-form-wide event-cover-admin-field">
+            <span className="event-cover-admin-label">{locale === "ar" ? "صورة الغلاف" : "Cover image"}</span>
+            <div className="event-cover-admin-preview">
+              {(pendingCoverPreview || form.coverImage) ? (
+                <img src={pendingCoverPreview || form.coverImage || ""} alt={locale === "ar" ? "معاينة صورة الغلاف" : "Cover image preview"} />
+              ) : (
+                <div className="event-cover-admin-empty">
+                  <span>{locale === "ar" ? "لا توجد صورة غلاف" : "No cover image"}</span>
+                  <small>{locale === "ar" ? "سيظهر غلاف MT Club المصمم تلقائيًا حتى يتم رفع صورة." : "A branded MT Club fallback will be shown until you upload one."}</small>
+                </div>
+              )}
+            </div>
+            <div className="event-cover-admin-actions">
+              <label className={`button button-secondary${coverBusy ? " is-disabled" : ""}`}>
+                {coverBusy ? (locale === "ar" ? "جارٍ الرفع..." : "Uploading...") : (form.coverImage || pendingCoverPreview) ? (locale === "ar" ? "استبدال الصورة" : "Replace image") : (locale === "ar" ? "رفع صورة" : "Upload image")}
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={coverBusy} onChange={(e) => { const f = e.target.files?.[0] ?? null; e.currentTarget.value = ""; void handleCoverFileSelect(f); }} />
+              </label>
+              {(form.coverImage || pendingCoverPreview) ? <button type="button" className="button button-secondary" disabled={coverBusy} onClick={() => void removeCoverImage()}>{locale === "ar" ? "إزالة الصورة" : "Remove image"}</button> : null}
+            </div>
+            <p className="event-cover-admin-hint">{locale === "ar" ? "JPG أو PNG أو WebP، حتى 5 ميجابايت." : "JPG, PNG, or WebP, up to 5 MB."}</p>
+          </div>
           <label className="visibility-control"><input type="checkbox" checked={form.published} onChange={(event) => setForm({ ...form, published: event.target.checked })} />{t("publish")}</label>
           <label className="visibility-control"><input type="checkbox" checked={!!form.isOpen} onChange={(event) => setForm({ ...form, isOpen: event.target.checked, qrAttendanceOpen: event.target.checked ? form.qrAttendanceOpen : false })} />{t("eventOpen") ?? "Event open"}</label>
           <label className="visibility-control"><input type="checkbox" checked={!!form.qrAttendanceOpen} disabled={!form.isOpen} onChange={(event) => setForm({ ...form, qrAttendanceOpen: event.target.checked })} />{t("qrAttendanceOpen") ?? "QR attendance open"}</label>
         </div>
         {message && <p className="form-error" role="alert">{message}</p>}
-        <div className="form-actions"><button className="button button-primary" type="submit" disabled={busy}>{busy ? t("saving") : editingId ? t("save") : t("createButton")}</button>{editingId && <button className="button button-secondary" type="button" onClick={() => { setEditingId(null); setForm({ ...emptyForm, ...(userRole === "LEADER" && userCommitteeId ? { committeeId: userCommitteeId } : {}) }); setZoneValue({ latitude: 30.0444, longitude: 31.2357, radiusMeters: 100, accuracy: null, placeName: null, saveAsZone: false, zoneName: null, zoneId: null }); }}>{t("cancel")}</button>}</div>
+        <div className="form-actions"><button className="button button-primary" type="submit" disabled={busy}>{busy ? t("saving") : editingId ? t("save") : t("createButton")}</button>{editingId && <button className="button button-secondary" type="button" onClick={() => { setEditingId(null); clearPendingCover(); setForm({ ...emptyForm, ...(userRole === "LEADER" && userCommitteeId ? { committeeId: userCommitteeId } : {}) }); setZoneValue({ latitude: 30.0444, longitude: 31.2357, radiusMeters: 100, accuracy: null, placeName: null, saveAsZone: false, zoneName: null, zoneId: null }); }}>{t("cancel")}</button>}</div>
       </form>
       <section className="team-edit-form">
         <h2>{t("events")}</h2>

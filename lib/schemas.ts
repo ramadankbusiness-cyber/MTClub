@@ -143,6 +143,7 @@ export const eventSchema = z.object({
   titleAr: z.string().trim().max(120).optional().nullable(),
   description: z.string().trim().min(2).max(2000),
   descriptionAr: z.string().trim().max(2000).optional().nullable(),
+  coverImage: z.string().trim().max(2048).optional().nullable(),
   startsAt: z.coerce.date(),
   endsAt: z.coerce.date().optional().nullable(),
   location: z.string().trim().max(250).optional().nullable(),
