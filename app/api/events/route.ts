@@ -40,7 +40,7 @@ async function GETInternal(request: Request) {
   }
   const events = await prisma.event.findMany({
     where: { published: true, archivedAt: null },
-    orderBy: { startsAt: "asc" },
+    orderBy: [{ startsAt: "desc" }, { createdAt: "desc" }],
     take: 100,
     include: { committee: { select: { id: true, name: true } } },
   });

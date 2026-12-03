@@ -330,4 +330,23 @@ describe("event archive/delete/restore", () => {
     // reversal was inserted through helper before record deletion
     expect(mocks.reverseAttendancePoints).toHaveBeenCalledWith(mocks.tx, expect.objectContaining({ attendanceRecordId: "r1", eventId: "evt-1" }));
   });
+
+  it("lists public events newest-first with deterministic secondary sort", async () => {
+    mocks.prisma.event.findMany.mockResolvedValueOnce([
+      { id: "new", title: "Newer", startsAt: new Date("2026-05-01T00:00:00Z"), createdAt: new Date("2026-05-01T00:00:00Z"), committee: null },
+      { id: "same-new", title: "Same day newer created", startsAt: new Date("2026-04-01T00:00:00Z"), createdAt: new Date("2026-04-02T00:00:00Z"), committee: null },
+      { id: "same-old", title: "Same day older created", startsAt: new Date("2026-04-01T00:00:00Z"), createdAt: new Date("2026-04-01T00:00:00Z"), committee: null },
+      { id: "old", title: "Older", startsAt: new Date("2026-03-01T00:00:00Z"), createdAt: new Date("2026-03-01T00:00:00Z"), committee: null },
+    ]);
+
+    const res = await (GET_EVENTS as any)(req("http://localhost/api/events"));
+    expect(res.status).toBe(200);
+    expect(mocks.prisma.event.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { published: true, archivedAt: null },
+      orderBy: [{ startsAt: "desc" }, { createdAt: "desc" }],
+      take: 100,
+    }));
+    const body = await res.json();
+    expect(body.events.map((e: { id: string }) => e.id)).toEqual(["new", "same-new", "same-old", "old"]);
+  });
 });
